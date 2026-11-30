@@ -365,6 +365,9 @@ public final class MainActivity extends Activity {
         render();
         if (this.feedOpen) {
             showDrawer(this.notificationDrawer, false);
+        } else if (bundle == null && this.peer == null) {
+            // Главный экран — навигатор в стиле Discord: разделы слева, их кнопки справа.
+            showDrawer(false, false);
         }
     }
 
@@ -464,7 +467,7 @@ public final class MainActivity extends Activity {
                     if (this.page == 0) {
                         if (this.chatFilter != 2) {
                             if (!isMainSectionOpen() || this.allChatsTab == 0) {
-                                super.onBackPressed();
+                                showFeedDrawer(true);
                                 return;
                             } else {
                                 selectAllChatsTab(0);
@@ -474,7 +477,7 @@ public final class MainActivity extends Activity {
                         selectHeaderFilter(0);
                         return;
                     }
-                    showMainMessages();
+                    showFeedDrawer(true);
                     return;
                 }
                 setSectionArchive(false);
@@ -483,6 +486,11 @@ public final class MainActivity extends Activity {
             this.peer = null;
             this.page = 0;
             render();
+            return;
+        }
+        if (!this.notificationDrawer) {
+            // Навигатор — главный экран: «Назад» из него сворачивает приложение, как в Discord.
+            super.onBackPressed();
             return;
         }
         hideFeedDrawer();
@@ -1564,7 +1572,6 @@ public final class MainActivity extends Activity {
         this.feedPanel.setClickable(true);
         this.feedPanel.setBackgroundColor(background);
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(-1, -1, Gravity.LEFT);
-        panelParams.rightMargin = dp(24.0f);
         this.feedOverlay.addView(this.feedPanel, panelParams);
         this.feedHeader = new LinearLayout(this);
         this.feedHeader.setGravity(Gravity.CENTER_VERTICAL);
@@ -1657,6 +1664,7 @@ public final class MainActivity extends Activity {
     private void renderFeedDrawer() {
         this.drawerTitle.setText(this.notificationDrawer ? "Центр уведомлений" : "Pulse");
         this.drawerClose.setContentDescription(this.notificationDrawer ? "Закрыть центр уведомлений" : "Закрыть навигацию");
+        this.drawerClose.setText(this.notificationDrawer ? "×" : "›");
         this.notificationTabs.setVisibility(this.notificationDrawer ? View.VISIBLE : View.GONE);
         this.feedScroll.setVisibility(this.notificationDrawer ? View.VISIBLE : View.GONE);
         this.navigator.setVisibility(this.notificationDrawer ? View.GONE : View.VISIBLE);
