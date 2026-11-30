@@ -148,6 +148,9 @@ public final class MainActivity extends Activity {
     private boolean feedOpen;
     private FrameLayout feedOverlay;
     private LinearLayout feedPanel;
+    private ScrollView feedScroll;
+    private LinearLayout navigator;
+    private int navServer;
     private int feedSection;
     private TextView headerAction;
     private TextView headerBack;
@@ -629,7 +632,7 @@ public final class MainActivity extends Activity {
             @Override
             public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
-                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.open_feed_drawer, "Открыть ленту"));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.open_feed_drawer, "Открыть навигацию"));
             }
 
             @Override
@@ -660,7 +663,7 @@ public final class MainActivity extends Activity {
         this.headerMenuButton = headerControl("☰");
         this.headerMenuButton.setContentDescription("Меню");
         this.headerMenuButton.setTooltipText("Меню");
-        this.headerMenuButton.setOnClickListener(this::showHeaderMenu);
+        this.headerMenuButton.setOnClickListener(v -> showFeedDrawer(true));
         headingRow.addView(this.headerMenuButton, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
         headingRow.addView(this.pulseBrand, new LinearLayout.LayoutParams(-2, dp(40.0f)));
         this.settingsTabs = buildSettingsTabs(headingRow);
@@ -1576,7 +1579,13 @@ public final class MainActivity extends Activity {
         this.feedHeader.addView(this.drawerClose, new LinearLayout.LayoutParams(dp(40.0f), dp(40.0f)));
         buildNotificationTabs();
         ScrollView feedScroll = new ScrollView(this);
+        this.feedScroll = feedScroll;
         this.feedPanel.addView(feedScroll, new LinearLayout.LayoutParams(-1, 0, 1.0f));
+        // Навигатор в стиле Discord: слева вертикальная колонка разделов, справа — их «каналы».
+        this.navigator = new LinearLayout(this);
+        this.navigator.setBaselineAligned(false);
+        this.navigator.setVisibility(View.GONE);
+        this.feedPanel.addView(this.navigator, new LinearLayout.LayoutParams(-1, 0, 1.0f));
         this.feedContent = column();
         this.feedContent.setPadding(dp(16.0f), dp(12.0f), dp(16.0f), dp(12.0f));
         feedScroll.addView(this.feedContent, new FrameLayout.LayoutParams(-1, -2));
@@ -1646,13 +1655,15 @@ public final class MainActivity extends Activity {
     }
 
     private void renderFeedDrawer() {
-        this.drawerTitle.setText(this.notificationDrawer ? "Центр уведомлений" : "Лента");
-        this.drawerClose.setContentDescription(this.notificationDrawer ? "Закрыть центр уведомлений" : "Закрыть ленту");
+        this.drawerTitle.setText(this.notificationDrawer ? "Центр уведомлений" : "Pulse");
+        this.drawerClose.setContentDescription(this.notificationDrawer ? "Закрыть центр уведомлений" : "Закрыть навигацию");
         this.notificationTabs.setVisibility(this.notificationDrawer ? View.VISIBLE : View.GONE);
+        this.feedScroll.setVisibility(this.notificationDrawer ? View.VISIBLE : View.GONE);
+        this.navigator.setVisibility(this.notificationDrawer ? View.GONE : View.VISIBLE);
         this.feedContent.removeAllViews();
         if (!this.notificationDrawer) {
-            showStories(this.feedContent);
-            showMyWall(this.feedContent, false);
+            this.navServer = currentNavServer();
+            renderNavigator();
             return;
         }
         this.alertsChoice.setSelected(!this.eventsSelected);
@@ -1660,6 +1671,231 @@ public final class MainActivity extends Activity {
         this.eventsChoice.setSelected(this.eventsSelected);
         this.eventsChoice.setTextColor(this.eventsSelected ? onAccent() : ink());
         newCard(this.feedContent).addView(text(this.eventsSelected ? "Событий пока нет." : "Уведомлений пока нет.", 15, muted(), false));
+    }
+
+    // ---- Навигатор в стиле Discord (мобильная версия) ----
+    // Слева — вертикальная колонка «серверов» (разделов Pulse), справа — список их «каналов»:
+    // Лента, Альбом, Рекомендации и т. д. Открывается свайпом от левого края или кнопкой ☰.
+
+    private static final String[] NAV_TITLES = {"Профиль", "Чаты", "Контакты", "Звонки", "Каналы", "Сообщества", "Клипы", "Уведомления", "Настройки"};
+    private static final int[] NAV_ICONS = {R.drawable.ic_feed_profile, R.drawable.ic_pulse_mark, R.drawable.ic_profile_edit,
+            R.drawable.ic_audio_call, R.drawable.ic_feed_channels, R.drawable.ic_community_rail, R.drawable.ic_video_call,
+            R.drawable.ic_notification_bell, 0};
+    private static final int NAV_PROFILE = 0;
+    private static final int NAV_CHATS = 1;
+    private static final int NAV_CONTACTS = 2;
+    private static final int NAV_CALLS = 3;
+    private static final int NAV_CHANNELS = 4;
+    private static final int NAV_COMMUNITIES = 5;
+    private static final int NAV_CLIPS = 6;
+    private static final int NAV_ALERTS = 7;
+    private static final int NAV_SETTINGS = 8;
+
+    private interface NavCheck {
+        boolean active();
+    }
+
+    private int currentNavServer() {
+        switch (this.page) {
+            case 1:
+                return NAV_CONTACTS;
+            case 2:
+                return NAV_SETTINGS;
+            case 4:
+                return NAV_COMMUNITIES;
+            case 5:
+                return NAV_CLIPS;
+            case 6:
+                return NAV_PROFILE;
+            case 7:
+                return NAV_CALLS;
+            default:
+                return this.allChatsTab == 2 ? NAV_CHANNELS : this.allChatsTab == 3 ? NAV_COMMUNITIES : NAV_CHATS;
+        }
+    }
+
+    private void renderNavigator() {
+        this.navigator.removeAllViews();
+        // Левая колонка: круглые иконки разделов, у выбранного — акцентная полоска слева, как в Discord.
+        ScrollView railScroll = new ScrollView(this);
+        railScroll.setVerticalScrollBarEnabled(false);
+        railScroll.setBackgroundColor(this.dark ? 0x40000000 : 0x1A000000);
+        LinearLayout rail = column();
+        rail.setGravity(Gravity.CENTER_HORIZONTAL);
+        rail.setPadding(0, dp(10.0f), 0, dp(10.0f));
+        railScroll.addView(rail, new FrameLayout.LayoutParams(-1, -2));
+        this.navigator.addView(railScroll, new LinearLayout.LayoutParams(dp(76.0f), -1));
+        for (int i = 0; i < NAV_TITLES.length; i++) {
+            final int server = i;
+            boolean selected = server == this.navServer;
+            FrameLayout item = new FrameLayout(this);
+            item.setContentDescription(NAV_TITLES[i]);
+            item.setTooltipText(NAV_TITLES[i]);
+            item.setFocusable(true);
+            item.setOnClickListener(v -> {
+                this.navServer = server;
+                renderNavigator();
+            });
+            View marker = new View(this);
+            marker.setBackground(surface(ink(), 3, 0));
+            marker.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+            item.addView(marker, new FrameLayout.LayoutParams(dp(4.0f), dp(36.0f), Gravity.LEFT | Gravity.CENTER_VERTICAL));
+            FrameLayout bubble = new FrameLayout(this);
+            bubble.setBackground(selected ? accentPill(16) : glass(26));
+            int tint = selected ? onAccent() : ink();
+            if (NAV_ICONS[i] != 0) {
+                ImageView icon = new ImageView(this);
+                icon.setImageResource(NAV_ICONS[i]);
+                icon.setImageTintList(ColorStateList.valueOf(tint));
+                bubble.addView(icon, new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), Gravity.CENTER));
+            } else {
+                TextView glyph = text("⚙", 22, tint, true);
+                glyph.setGravity(Gravity.CENTER);
+                bubble.addView(glyph, new FrameLayout.LayoutParams(-1, -1));
+            }
+            item.addView(bubble, new FrameLayout.LayoutParams(dp(52.0f), dp(52.0f), Gravity.CENTER));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(60.0f));
+            if (i == 1) {
+                // Разделитель после профиля — как между личными сообщениями и серверами в Discord.
+                View line = new View(this);
+                line.setBackgroundColor(surfaceOutline());
+                LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(dp(32.0f), dp(2.0f));
+                lineParams.setMargins(0, dp(4.0f), 0, dp(4.0f));
+                rail.addView(line, lineParams);
+            }
+            rail.addView(item, params);
+        }
+
+        // Правая часть: название раздела и его «каналы».
+        ScrollView channelsScroll = new ScrollView(this);
+        LinearLayout channels = column();
+        channels.setPadding(dp(10.0f), dp(12.0f), dp(12.0f), dp(16.0f));
+        channelsScroll.addView(channels, new FrameLayout.LayoutParams(-1, -2));
+        this.navigator.addView(channelsScroll, new LinearLayout.LayoutParams(0, -1, 1.0f));
+        TextView title = text(NAV_TITLES[this.navServer], 20, ink(), true);
+        title.setPadding(dp(8.0f), 0, 0, dp(10.0f));
+        channels.addView(title);
+        switch (this.navServer) {
+            case NAV_PROFILE:
+                navGroup(channels, "Моя страница");
+                navChannel(channels, "#", "Лента", () -> this.page == 6 && this.feedSection == PROFILE_FEED && !this.friendsOpen, () -> selectProfileTab(PROFILE_FEED));
+                navChannel(channels, "▦", "Альбом", () -> this.page == 6 && this.feedSection == PROFILE_ALBUM && !this.friendsOpen, () -> selectProfileTab(PROFILE_ALBUM));
+                navChannel(channels, "☆", "Рекомендации", () -> this.page == 6 && this.feedSection == PROFILE_RECS && !this.friendsOpen, () -> selectProfileTab(PROFILE_RECS));
+                navChannel(channels, "♡", "Друзья", () -> this.page == 6 && this.friendsOpen, () -> {
+                    selectProfileTab(PROFILE_FEED);
+                    openFriends();
+                });
+                break;
+            case NAV_CHATS:
+                navGroup(channels, "Личные сообщения");
+                navChannel(channels, "#", "Все чаты", () -> isChatsPage() && !this.sectionArchive, this::showMainMessages);
+                navChannel(channels, "▤", "Архив", () -> isChatsPage() && this.sectionArchive, () -> {
+                    showMainMessages();
+                    setSectionArchive(true);
+                });
+                navChannel(channels, "+", "Новый чат", () -> false, () -> {
+                    showMainMessages();
+                    newChat();
+                });
+                break;
+            case NAV_CONTACTS:
+                navGroup(channels, "Люди");
+                navChannel(channels, "#", "Все контакты", () -> this.page == 1, () -> selectAllChatsTab(4));
+                navChannel(channels, "+", "Новый контакт", () -> false, () -> {
+                    selectAllChatsTab(4);
+                    newChat();
+                });
+                break;
+            case NAV_CALLS:
+                navGroup(channels, "История звонков");
+                for (final CallFilter filter : CallFilter.values()) {
+                    navChannel(channels, filter == CallFilter.ALL ? "#" : "·", filter.label,
+                            () -> this.page == 7 && this.callFilter == filter, () -> {
+                                this.callFilter = filter;
+                                if (this.page == 7) {
+                                    render();
+                                } else {
+                                    selectAllChatsTab(6);
+                                }
+                            });
+                }
+                break;
+            case NAV_CHANNELS:
+                navGroup(channels, "Каналы");
+                navChannel(channels, "#", "Все каналы", () -> this.page == 0 && this.allChatsTab == 2, () -> selectAllChatsTab(2));
+                break;
+            case NAV_COMMUNITIES:
+                navGroup(channels, "Сообщества");
+                navChannel(channels, "#", "Все сообщества", () -> this.page == 4, () -> selectAllChatsTab(3));
+                break;
+            case NAV_CLIPS:
+                navGroup(channels, "Клипы");
+                navChannel(channels, "▶", "Все клипы", () -> this.page == 5 && !this.clipRecommendations, () -> {
+                    this.clipRecommendations = false;
+                    openPage(5);
+                });
+                navChannel(channels, "☆", "Рекомендации", () -> this.page == 5 && this.clipRecommendations, () -> {
+                    this.clipRecommendations = true;
+                    openPage(5);
+                });
+                navChannel(channels, "+", "Добавить клип", () -> false, this::pickClipVideo);
+                break;
+            case NAV_ALERTS:
+                navGroup(channels, "Центр уведомлений");
+                navChannel(channels, "#", "Уведомления", () -> false, () -> {
+                    this.eventsSelected = false;
+                    showDrawer(true, false);
+                });
+                navChannel(channels, "#", "События", () -> false, () -> {
+                    this.eventsSelected = true;
+                    showDrawer(true, false);
+                });
+                return;
+            default:
+                navGroup(channels, "Настройки");
+                for (int i = 0; i < SETTINGS_TABS.length; i++) {
+                    final int tab = i;
+                    navChannel(channels, SETTINGS_ICONS[i], SETTINGS_TABS[i], () -> this.page == 2 && this.settingsTab == tab, () -> {
+                        this.settingsTab = tab;
+                        openPage(2);
+                    });
+                }
+                break;
+        }
+    }
+
+    private void navGroup(LinearLayout parent, String label) {
+        TextView group = text(label.toUpperCase(java.util.Locale.ROOT), 11, muted(), true);
+        group.setLetterSpacing(0.06f);
+        group.setPadding(dp(8.0f), dp(6.0f), 0, dp(6.0f));
+        parent.addView(group);
+    }
+
+    private void navChannel(LinearLayout parent, String glyph, String label, NavCheck active, Runnable open) {
+        boolean selected = active.active();
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10.0f), 0, dp(10.0f), 0);
+        row.setFocusable(true);
+        row.setContentDescription(label);
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x33FFFFFF : 0x26303030),
+                selected ? accentPill(12) : glass(12), null));
+        int color = selected ? onAccent() : ink();
+        TextView mark = text(glyph, 17, selected ? onAccent() : muted(), true);
+        mark.setGravity(Gravity.CENTER);
+        row.addView(mark, new LinearLayout.LayoutParams(dp(24.0f), -2));
+        TextView name = text(label, 15, color, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setPadding(dp(8.0f), 0, 0, 0);
+        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        row.setOnClickListener(v -> {
+            hideFeedDrawer();
+            open.run();
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(44.0f));
+        params.bottomMargin = dp(6.0f);
+        parent.addView(row, params);
     }
 
     private void refreshWall() {
