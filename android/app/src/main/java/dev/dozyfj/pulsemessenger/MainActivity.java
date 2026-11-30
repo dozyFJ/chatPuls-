@@ -772,7 +772,6 @@ public final class MainActivity extends Activity {
         this.channelRow = new LinearLayout(this);
         this.channelRow.setPadding(dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f));
         this.channelTabs.addView(this.channelRow, new FrameLayout.LayoutParams(-1, -2));
-        rightColumn.addView(this.channelStrip, new LinearLayout.LayoutParams(-1, -2));
         buildCallFilters(rightColumn);
         FrameLayout body = new FrameLayout(this);
         this.body = body;
@@ -782,7 +781,11 @@ public final class MainActivity extends Activity {
         this.rightNav.setGravity(Gravity.CENTER_VERTICAL);
         this.rightNav.setPadding(dp(10.0f), dp(6.0f), dp(10.0f), dp(6.0f));
         this.rightNav.setBackground(barSurface(this.dark ? 0xA022262B : 0xA0F1F5F9, Gravity.TOP));
-        rightColumn.addView(this.rightNav, new LinearLayout.LayoutParams(-1, -2));
+        // Пилюли подразделов — внизу правой части (вместо дубля разделов из колонки слева).
+        this.channelStrip.setPadding(dp(10.0f), dp(8.0f), dp(10.0f), dp(8.0f));
+        this.channelStrip.setBackground(barSurface(this.dark ? 0xA022262B : 0xA0F1F5F9, Gravity.TOP));
+        rightColumn.addView(this.channelStrip, new LinearLayout.LayoutParams(-1, -2));
+        this.rightNav.setVisibility(View.GONE);
         this.scroll = new ScrollView(this);
         this.scroll.setFillViewport(true);
         body.addView(this.scroll, new FrameLayout.LayoutParams(-1, -1));
@@ -1965,12 +1968,11 @@ public final class MainActivity extends Activity {
     private void renderSideRail(boolean visible) {
         this.sideRailScroll.setVisibility(visible ? View.VISIBLE : View.GONE);
         this.channelStrip.setVisibility(View.GONE);
-        this.rightNav.setVisibility(visible ? View.VISIBLE : View.GONE);
+        this.rightNav.setVisibility(View.GONE);
         if (!visible) {
             return;
         }
         int current = currentNavServer();
-        renderRightNav(current);
         this.sideRail.removeAllViews();
         for (int i = 0; i < NAV_TITLES.length; i++) {
             final int server = i;
