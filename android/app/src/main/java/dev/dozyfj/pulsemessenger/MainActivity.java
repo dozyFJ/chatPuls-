@@ -192,6 +192,11 @@ public final class MainActivity extends Activity {
     private LinearLayout sideRail;
     private HorizontalScrollView channelStrip;
     private LinearLayout channelRow;
+    private SlidingTabs channelTabs;
+    private LinearLayout rightNav;
+    private static final String[] RIGHT_NAV_TITLES = {"Чаты", "Контакты", "Звонки", "Профиль"};
+    private static final int[] RIGHT_NAV_ICONS = {R.drawable.ic_pulse_mark, R.drawable.ic_profile_edit, R.drawable.ic_audio_call, R.drawable.ic_feed_profile};
+    private static final int[] RIGHT_NAV_SERVERS = {1, 2, 3, 0};
     private TextView menuFab;
     private File recordingFile;
     private String requestedVoicePeer;
@@ -607,7 +612,8 @@ public final class MainActivity extends Activity {
         b.setTextSize(15.0f);
         b.setMinHeight(dp(48.0f));
         b.setTextColor(primary ? onAccent() : ink());
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x33FFFFFF : 0x26303030), primary ? accentPill(16) : card(), null));
+        // Кнопки — полностью круглые «пилюли».
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x33FFFFFF : 0x26303030), primary ? accentPill(24) : glass(24), null));
         return b;
     }
 
@@ -751,17 +757,32 @@ public final class MainActivity extends Activity {
         mainRow.addView(this.sideRailScroll, new LinearLayout.LayoutParams(dp(72.0f), -1));
         LinearLayout rightColumn = column();
         mainRow.addView(rightColumn, new LinearLayout.LayoutParams(0, -1, 1.0f));
+        // Pill Tab Bar подразделов: дорожка, по которой переезжает акцентная пилюля.
         this.channelStrip = new HorizontalScrollView(this);
         this.channelStrip.setHorizontalScrollBarEnabled(false);
+        this.channelStrip.setFillViewport(true);
         this.channelStrip.setClipToPadding(false);
         this.channelStrip.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(2.0f));
+        this.channelTabs = new SlidingTabs(accentPill(20));
+        GradientDrawable channelTrack = new GradientDrawable();
+        channelTrack.setColor(this.dark ? 0x26FFFFFF : 0x16000000);
+        channelTrack.setCornerRadius(dp(23.0f));
+        this.channelTabs.setBackground(channelTrack);
+        this.channelStrip.addView(this.channelTabs, new FrameLayout.LayoutParams(-1, -2));
         this.channelRow = new LinearLayout(this);
-        this.channelStrip.addView(this.channelRow, new FrameLayout.LayoutParams(-2, -2));
+        this.channelRow.setPadding(dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f));
+        this.channelTabs.addView(this.channelRow, new FrameLayout.LayoutParams(-1, -2));
         rightColumn.addView(this.channelStrip, new LinearLayout.LayoutParams(-1, -2));
         buildCallFilters(rightColumn);
         FrameLayout body = new FrameLayout(this);
         this.body = body;
         rightColumn.addView(body, new LinearLayout.LayoutParams(-1, 0, 1.0f));
+        // Нижний навбар правой части: Чаты, Контакты, Звонки, Профиль — иконки в скруглённых квадратах.
+        this.rightNav = new LinearLayout(this);
+        this.rightNav.setGravity(Gravity.CENTER_VERTICAL);
+        this.rightNav.setPadding(dp(10.0f), dp(6.0f), dp(10.0f), dp(6.0f));
+        this.rightNav.setBackground(barSurface(this.dark ? 0xA022262B : 0xA0F1F5F9, Gravity.TOP));
+        rightColumn.addView(this.rightNav, new LinearLayout.LayoutParams(-1, -2));
         this.scroll = new ScrollView(this);
         this.scroll.setFillViewport(true);
         body.addView(this.scroll, new FrameLayout.LayoutParams(-1, -1));
@@ -1944,10 +1965,12 @@ public final class MainActivity extends Activity {
     private void renderSideRail(boolean visible) {
         this.sideRailScroll.setVisibility(visible ? View.VISIBLE : View.GONE);
         this.channelStrip.setVisibility(View.GONE);
+        this.rightNav.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (!visible) {
             return;
         }
         int current = currentNavServer();
+        renderRightNav(current);
         this.sideRail.removeAllViews();
         for (int i = 0; i < NAV_TITLES.length; i++) {
             final int server = i;
@@ -1962,7 +1985,7 @@ public final class MainActivity extends Activity {
             marker.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
             item.addView(marker, new FrameLayout.LayoutParams(dp(4.0f), dp(32.0f), Gravity.LEFT | Gravity.CENTER_VERTICAL));
             FrameLayout bubble = new FrameLayout(this);
-            bubble.setBackground(selected ? accentPill(15) : glass(24));
+            bubble.setBackground(selected ? accentPill(14) : glass(14));
             int tint = selected ? onAccent() : ink();
             if (NAV_ICONS[i] != 0) {
                 ImageView icon = new ImageView(this);
@@ -1989,6 +2012,7 @@ public final class MainActivity extends Activity {
         }
         this.channelRow.removeAllViews();
         final int[] count = {0};
+        final TextView[] activeTab = {null};
         buildChannels(current, new ChannelSink() {
             @Override
             public void group(String label) {
@@ -2002,16 +2026,56 @@ public final class MainActivity extends Activity {
                 chip.setSingleLine(true);
                 chip.setPadding(dp(14.0f), 0, dp(14.0f), 0);
                 chip.setFocusable(true);
-                chip.setBackground(new RippleDrawable(ColorStateList.valueOf(MainActivity.this.dark ? 0x33FFFFFF : 0x26303030),
-                        on ? accentPill(20) : glass(20), null));
-                chip.setOnClickListener(v -> open.run());
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(40.0f));
-                params.setMarginEnd(dp(6.0f));
+                chip.setSelected(on);
+                chip.setOnClickListener(v -> {
+                    MainActivity.this.channelTabs.moveTo(chip, true);
+                    open.run();
+                });
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(40.0f), 1.0f);
                 MainActivity.this.channelRow.addView(chip, params);
+                if (on) {
+                    activeTab[0] = chip;
+                }
                 count[0]++;
             }
         });
         this.channelStrip.setVisibility(count[0] > 1 ? View.VISIBLE : View.GONE);
+        if (activeTab[0] != null) {
+            final TextView target = activeTab[0];
+            this.channelRow.post(() -> {
+                this.channelTabs.moveTo(target, false);
+                this.channelStrip.smoothScrollTo(Math.max(0, target.getLeft() - dp(24.0f)), 0);
+            });
+        } else {
+            this.channelTabs.bounds.setEmpty();
+            this.channelTabs.invalidate();
+        }
+    }
+
+    private void renderRightNav(int current) {
+        this.rightNav.removeAllViews();
+        for (int i = 0; i < RIGHT_NAV_TITLES.length; i++) {
+            final int server = RIGHT_NAV_SERVERS[i];
+            boolean selected = server == current;
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            item.setFocusable(true);
+            item.setContentDescription(RIGHT_NAV_TITLES[i]);
+            item.setOnClickListener(v -> openNavServer(server));
+            FrameLayout square = new FrameLayout(this);
+            square.setBackground(selected ? accentPill(12) : glass(12));
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(RIGHT_NAV_ICONS[i]);
+            icon.setImageTintList(ColorStateList.valueOf(selected ? onAccent() : ink()));
+            square.addView(icon, new FrameLayout.LayoutParams(dp(20.0f), dp(20.0f), Gravity.CENTER));
+            item.addView(square, new LinearLayout.LayoutParams(dp(42.0f), dp(34.0f)));
+            TextView label = text(RIGHT_NAV_TITLES[i], 11, selected ? ink() : muted(), selected);
+            label.setGravity(Gravity.CENTER);
+            label.setSingleLine(true);
+            item.addView(label, new LinearLayout.LayoutParams(-2, -2));
+            this.rightNav.addView(item, new LinearLayout.LayoutParams(0, dp(54.0f), 1.0f));
+        }
     }
 
     /** Нажатие на раздел в колонке слева — сразу открываем его первый «канал». */
