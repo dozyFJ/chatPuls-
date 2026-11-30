@@ -188,6 +188,10 @@ public final class MainActivity extends Activity {
     private TextView headerMenuButton;
     private LinearLayout mainDock;
     private LinearLayout headerBar;
+    private ScrollView sideRailScroll;
+    private LinearLayout sideRail;
+    private HorizontalScrollView channelStrip;
+    private LinearLayout channelRow;
     private TextView menuFab;
     private File recordingFile;
     private String requestedVoicePeer;
@@ -367,9 +371,6 @@ public final class MainActivity extends Activity {
         render();
         if (this.feedOpen) {
             showDrawer(this.notificationDrawer, false);
-        } else if (bundle == null && this.peer == null) {
-            // Главный экран — навигатор в стиле Discord: разделы слева, их кнопки справа.
-            showDrawer(false, false);
         }
     }
 
@@ -469,7 +470,7 @@ public final class MainActivity extends Activity {
                     if (this.page == 0) {
                         if (this.chatFilter != 2) {
                             if (!isMainSectionOpen() || this.allChatsTab == 0) {
-                                showFeedDrawer(true);
+                                super.onBackPressed();
                                 return;
                             } else {
                                 selectAllChatsTab(0);
@@ -479,7 +480,7 @@ public final class MainActivity extends Activity {
                         selectHeaderFilter(0);
                         return;
                     }
-                    showFeedDrawer(true);
+                    showMainMessages();
                     return;
                 }
                 setSectionArchive(false);
@@ -488,11 +489,6 @@ public final class MainActivity extends Activity {
             this.peer = null;
             this.page = 0;
             render();
-            return;
-        }
-        if (!this.notificationDrawer) {
-            // Навигатор — главный экран: «Назад» из него сворачивает приложение, как в Discord.
-            super.onBackPressed();
             return;
         }
         hideFeedDrawer();
@@ -741,10 +737,31 @@ public final class MainActivity extends Activity {
         this.headerAction = headerControl("↻");
         headingRow.addView(this.headerAction, new LinearLayout.LayoutParams(dp(38.0f), dp(40.0f)));
         buildSearchPanel(headerLine);
-        buildCallFilters(column);
+        // Главный экран как в Discord: слева колонка разделов, справа — их содержимое.
+        LinearLayout mainRow = new LinearLayout(this);
+        mainRow.setBaselineAligned(false);
+        column.addView(mainRow, new LinearLayout.LayoutParams(-1, 0, 1.0f));
+        this.sideRailScroll = new ScrollView(this);
+        this.sideRailScroll.setVerticalScrollBarEnabled(false);
+        this.sideRailScroll.setBackgroundColor(this.dark ? 0x59000000 : 0x26000000);
+        this.sideRail = column();
+        this.sideRail.setGravity(Gravity.CENTER_HORIZONTAL);
+        this.sideRail.setPadding(0, dp(10.0f), 0, dp(10.0f));
+        this.sideRailScroll.addView(this.sideRail, new FrameLayout.LayoutParams(-1, -2));
+        mainRow.addView(this.sideRailScroll, new LinearLayout.LayoutParams(dp(72.0f), -1));
+        LinearLayout rightColumn = column();
+        mainRow.addView(rightColumn, new LinearLayout.LayoutParams(0, -1, 1.0f));
+        this.channelStrip = new HorizontalScrollView(this);
+        this.channelStrip.setHorizontalScrollBarEnabled(false);
+        this.channelStrip.setClipToPadding(false);
+        this.channelStrip.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(2.0f));
+        this.channelRow = new LinearLayout(this);
+        this.channelStrip.addView(this.channelRow, new FrameLayout.LayoutParams(-2, -2));
+        rightColumn.addView(this.channelStrip, new LinearLayout.LayoutParams(-1, -2));
+        buildCallFilters(rightColumn);
         FrameLayout body = new FrameLayout(this);
         this.body = body;
-        column.addView(body, new LinearLayout.LayoutParams(-1, 0, 1.0f));
+        rightColumn.addView(body, new LinearLayout.LayoutParams(-1, 0, 1.0f));
         this.scroll = new ScrollView(this);
         this.scroll.setFillViewport(true);
         body.addView(this.scroll, new FrameLayout.LayoutParams(-1, -1));
@@ -825,6 +842,7 @@ public final class MainActivity extends Activity {
         addDockTab("Чаты", this::showMainMessages);
         addDockTab("Контакты", () -> selectAllChatsTab(4));
         addDockTab("Звонки", () -> selectAllChatsTab(6));
+        this.mainDock.setVisibility(View.GONE);
         column.addView(this.mainDock, new LinearLayout.LayoutParams(-1, -2));
         buildFeedDrawer(frameLayout, background);
     }
@@ -877,7 +895,7 @@ public final class MainActivity extends Activity {
                 if (this.feedOpen) {
                     this.watchDrawerSwipe = containsTouch(this.feedHeader, event);
                 } else {
-                    this.watchDrawerSwipe = this.swipeX <= dp(28.0f) && !onHeaderTabs
+                    this.watchDrawerSwipe = false && this.swipeX <= dp(28.0f) && !onHeaderTabs
                             && !containsTouch(this.headerBack, event);
                 }
                 this.watchTabSwipe = !this.feedOpen && !this.watchDrawerSwipe && this.peer == null
@@ -1810,44 +1828,65 @@ public final class MainActivity extends Activity {
         TextView title = text(NAV_TITLES[this.navServer], 20, ink(), true);
         title.setPadding(dp(8.0f), 0, 0, dp(10.0f));
         channels.addView(title);
-        switch (this.navServer) {
+        buildChannels(this.navServer, new ChannelSink() {
+            @Override
+            public void group(String label) {
+                navGroup(channels, label);
+            }
+
+            @Override
+            public void channel(String glyph, String label, NavCheck active, Runnable open) {
+                navChannel(channels, glyph, label, active, open);
+            }
+        });
+    }
+
+    private interface ChannelSink {
+        void group(String label);
+
+        void channel(String glyph, String label, NavCheck active, Runnable open);
+    }
+
+    /** «Каналы» раздела: используются и в навигаторе, и в полоске над содержимым, и для кнопок колонки слева. */
+    private void buildChannels(int server, ChannelSink sink) {
+        switch (server) {
             case NAV_PROFILE:
-                navGroup(channels, "Моя страница");
-                navChannel(channels, "#", "Лента", () -> this.page == 6 && this.feedSection == PROFILE_FEED && !this.friendsOpen, () -> selectProfileTab(PROFILE_FEED));
-                navChannel(channels, "☆", "Рекомендации", () -> this.page == 6 && this.feedSection == PROFILE_RECS && !this.friendsOpen, () -> selectProfileTab(PROFILE_RECS));
-                navChannel(channels, "♡", "Друзья", () -> this.page == 6 && this.friendsOpen, () -> {
+                sink.group("Моя страница");
+                sink.channel("#", "Лента", () -> this.page == 6 && this.feedSection == PROFILE_FEED && !this.friendsOpen, () -> selectProfileTab(PROFILE_FEED));
+                sink.channel("☆", "Рекомендации", () -> this.page == 6 && this.feedSection == PROFILE_RECS && !this.friendsOpen, () -> selectProfileTab(PROFILE_RECS));
+                sink.channel("♡", "Друзья", () -> this.page == 6 && this.friendsOpen, () -> {
                     selectProfileTab(PROFILE_FEED);
                     openFriends();
                 });
                 break;
             case NAV_CHATS:
-                navGroup(channels, "Личные сообщения");
-                navChannel(channels, "#", "Все чаты", () -> isChatsPage() && !this.sectionArchive, this::showMainMessages);
-                navChannel(channels, "▤", "Архив", () -> isChatsPage() && this.sectionArchive, () -> {
+                sink.group("Личные сообщения");
+                sink.channel("#", "Все чаты", () -> isChatsPage() && !this.sectionArchive, this::showMainMessages);
+                sink.channel("▤", "Архив", () -> isChatsPage() && this.sectionArchive, () -> {
                     showMainMessages();
                     setSectionArchive(true);
                 });
-                navChannel(channels, "⌕", "Поиск", () -> false, () -> {
+                sink.channel("⌕", "Поиск", () -> false, () -> {
                     showMainMessages();
                     openSearch();
                 });
-                navChannel(channels, "+", "Новый чат", () -> false, () -> {
+                sink.channel("+", "Новый чат", () -> false, () -> {
                     showMainMessages();
                     newChat();
                 });
                 break;
             case NAV_CONTACTS:
-                navGroup(channels, "Люди");
-                navChannel(channels, "#", "Все контакты", () -> this.page == 1, () -> selectAllChatsTab(4));
-                navChannel(channels, "+", "Новый контакт", () -> false, () -> {
+                sink.group("Люди");
+                sink.channel("#", "Все контакты", () -> this.page == 1, () -> selectAllChatsTab(4));
+                sink.channel("+", "Новый контакт", () -> false, () -> {
                     selectAllChatsTab(4);
                     newChat();
                 });
                 break;
             case NAV_CALLS:
-                navGroup(channels, "История звонков");
+                sink.group("История звонков");
                 for (final CallFilter filter : CallFilter.values()) {
-                    navChannel(channels, filter == CallFilter.ALL ? "#" : "·", filter.label,
+                    sink.channel(filter == CallFilter.ALL ? "#" : "·", filter.label,
                             () -> this.page == 7 && this.callFilter == filter, () -> {
                                 this.callFilter = filter;
                                 if (this.page == 7) {
@@ -1859,46 +1898,143 @@ public final class MainActivity extends Activity {
                 }
                 break;
             case NAV_CHANNELS:
-                navGroup(channels, "Каналы");
-                navChannel(channels, "#", "Все каналы", () -> this.page == 0 && this.allChatsTab == 2, () -> selectAllChatsTab(2));
+                sink.group("Каналы");
+                sink.channel("#", "Все каналы", () -> this.page == 0 && this.allChatsTab == 2, () -> selectAllChatsTab(2));
                 break;
             case NAV_COMMUNITIES:
-                navGroup(channels, "Сообщества");
-                navChannel(channels, "#", "Все сообщества", () -> this.page == 4, () -> selectAllChatsTab(3));
+                sink.group("Сообщества");
+                sink.channel("#", "Все сообщества", () -> this.page == 4, () -> selectAllChatsTab(3));
                 break;
             case NAV_CLIPS:
-                navGroup(channels, "Клипы");
-                navChannel(channels, "▶", "Все клипы", () -> this.page == 5 && !this.clipRecommendations, () -> {
+                sink.group("Клипы");
+                sink.channel("▶", "Все клипы", () -> this.page == 5 && !this.clipRecommendations, () -> {
                     this.clipRecommendations = false;
                     openPage(5);
                 });
-                navChannel(channels, "☆", "Рекомендации", () -> this.page == 5 && this.clipRecommendations, () -> {
+                sink.channel("☆", "Рекомендации", () -> this.page == 5 && this.clipRecommendations, () -> {
                     this.clipRecommendations = true;
                     openPage(5);
                 });
-                navChannel(channels, "+", "Добавить клип", () -> false, this::pickClipVideo);
+                sink.channel("+", "Добавить клип", () -> false, this::pickClipVideo);
                 break;
             case NAV_ALERTS:
-                navGroup(channels, "Центр уведомлений");
-                navChannel(channels, "#", "Уведомления", () -> false, () -> {
+                sink.group("Центр уведомлений");
+                sink.channel("#", "Уведомления", () -> false, () -> {
                     this.eventsSelected = false;
                     showDrawer(true, false);
                 });
-                navChannel(channels, "#", "События", () -> false, () -> {
+                sink.channel("#", "События", () -> false, () -> {
                     this.eventsSelected = true;
                     showDrawer(true, false);
                 });
-                return;
+                break;
             default:
-                navGroup(channels, "Настройки");
+                sink.group("Настройки");
                 for (int i = 0; i < SETTINGS_TABS.length; i++) {
                     final int tab = i;
-                    navChannel(channels, SETTINGS_ICONS[i], SETTINGS_TABS[i], () -> this.page == 2 && this.settingsTab == tab, () -> {
+                    sink.channel(SETTINGS_ICONS[i], SETTINGS_TABS[i], () -> this.page == 2 && this.settingsTab == tab, () -> {
                         this.settingsTab = tab;
                         openPage(2);
                     });
                 }
                 break;
+        }
+    }
+
+    private void renderSideRail(boolean visible) {
+        this.sideRailScroll.setVisibility(visible ? View.VISIBLE : View.GONE);
+        this.channelStrip.setVisibility(View.GONE);
+        if (!visible) {
+            return;
+        }
+        int current = currentNavServer();
+        this.sideRail.removeAllViews();
+        for (int i = 0; i < NAV_TITLES.length; i++) {
+            final int server = i;
+            boolean selected = server == current;
+            FrameLayout item = new FrameLayout(this);
+            item.setContentDescription(NAV_TITLES[i]);
+            item.setTooltipText(NAV_TITLES[i]);
+            item.setFocusable(true);
+            item.setOnClickListener(v -> openNavServer(server));
+            View marker = new View(this);
+            marker.setBackground(surface(ink(), 3, 0));
+            marker.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+            item.addView(marker, new FrameLayout.LayoutParams(dp(4.0f), dp(32.0f), Gravity.LEFT | Gravity.CENTER_VERTICAL));
+            FrameLayout bubble = new FrameLayout(this);
+            bubble.setBackground(selected ? accentPill(15) : glass(24));
+            int tint = selected ? onAccent() : ink();
+            if (NAV_ICONS[i] != 0) {
+                ImageView icon = new ImageView(this);
+                icon.setImageResource(NAV_ICONS[i]);
+                icon.setImageTintList(ColorStateList.valueOf(tint));
+                bubble.addView(icon, new FrameLayout.LayoutParams(dp(22.0f), dp(22.0f), Gravity.CENTER));
+            } else {
+                TextView glyph = text("⚙", 20, tint, true);
+                glyph.setGravity(Gravity.CENTER);
+                bubble.addView(glyph, new FrameLayout.LayoutParams(-1, -1));
+            }
+            item.addView(bubble, new FrameLayout.LayoutParams(dp(48.0f), dp(48.0f), Gravity.CENTER));
+            if (i == 1) {
+                View line = new View(this);
+                line.setBackgroundColor(surfaceOutline());
+                LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(dp(30.0f), dp(2.0f));
+                lineParams.setMargins(0, dp(4.0f), 0, dp(4.0f));
+                this.sideRail.addView(line, lineParams);
+            }
+            this.sideRail.addView(item, new LinearLayout.LayoutParams(-1, dp(58.0f)));
+        }
+        if (current == NAV_CALLS) {
+            return; // У звонков свои фильтры над списком.
+        }
+        this.channelRow.removeAllViews();
+        final int[] count = {0};
+        buildChannels(current, new ChannelSink() {
+            @Override
+            public void group(String label) {
+            }
+
+            @Override
+            public void channel(String glyph, String label, NavCheck active, Runnable open) {
+                boolean on = active.active();
+                TextView chip = text(label, 14, on ? onAccent() : ink(), true);
+                chip.setGravity(Gravity.CENTER);
+                chip.setSingleLine(true);
+                chip.setPadding(dp(14.0f), 0, dp(14.0f), 0);
+                chip.setFocusable(true);
+                chip.setBackground(new RippleDrawable(ColorStateList.valueOf(MainActivity.this.dark ? 0x33FFFFFF : 0x26303030),
+                        on ? accentPill(20) : glass(20), null));
+                chip.setOnClickListener(v -> open.run());
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(40.0f));
+                params.setMarginEnd(dp(6.0f));
+                MainActivity.this.channelRow.addView(chip, params);
+                count[0]++;
+            }
+        });
+        this.channelStrip.setVisibility(count[0] > 1 ? View.VISIBLE : View.GONE);
+    }
+
+    /** Нажатие на раздел в колонке слева — сразу открываем его первый «канал». */
+    private void openNavServer(int server) {
+        if (server == currentNavServer() && server != NAV_ALERTS) {
+            this.scroll.smoothScrollTo(0, 0);
+            return;
+        }
+        final Runnable[] first = {null};
+        buildChannels(server, new ChannelSink() {
+            @Override
+            public void group(String label) {
+            }
+
+            @Override
+            public void channel(String glyph, String label, NavCheck active, Runnable open) {
+                if (first[0] == null) {
+                    first[0] = open;
+                }
+            }
+        });
+        if (first[0] != null) {
+            first[0].run();
         }
     }
 
@@ -5229,9 +5365,10 @@ public final class MainActivity extends Activity {
         boolean showHeader = this.peer != null || this.searchMode;
         this.headerBar.setVisibility(showHeader ? View.VISIBLE : View.GONE);
         if (this.menuFab != null) {
-            this.menuFab.setVisibility(showHeader ? View.GONE : View.VISIBLE);
+            this.menuFab.setVisibility(View.GONE);
         }
-        int top = dp(showHeader ? 12.0f : 60.0f);
+        renderSideRail(!showHeader);
+        int top = dp(12.0f);
         if (this.content.getPaddingTop() != top) {
             this.content.setPadding(this.content.getPaddingLeft(), top, this.content.getPaddingRight(), this.content.getPaddingBottom());
         }
