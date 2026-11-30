@@ -187,6 +187,8 @@ public final class MainActivity extends Activity {
     private FrameLayout profileShortcut;
     private TextView headerMenuButton;
     private LinearLayout mainDock;
+    private LinearLayout headerBar;
+    private TextView menuFab;
     private File recordingFile;
     private String requestedVoicePeer;
     private boolean resumed;
@@ -318,7 +320,7 @@ public final class MainActivity extends Activity {
         if (bundle != null) {
             boolean z = true;
             this.feedSection = bundle.getInt("feedSection", PROFILE_FEED);
-            if (this.feedSection < 0 || this.feedSection >= PROFILE_SECTIONS.length || this.feedSection == PROFILE_CHATS) {
+            if (this.feedSection < 0 || this.feedSection >= PROFILE_SECTIONS.length || this.feedSection == PROFILE_CHATS || this.feedSection == PROFILE_ALBUM) {
                 this.feedSection = PROFILE_FEED;
             }
             this.page = bundle.getInt("page", this.page);
@@ -654,6 +656,7 @@ public final class MainActivity extends Activity {
         });
         applySystemBarColors(background);
         LinearLayout column2 = column();
+        this.headerBar = column2;
         column2.setBackground(headerSurface());
         ViewGroup.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, -2);
         column.addView(column2, headerParams);
@@ -796,6 +799,18 @@ public final class MainActivity extends Activity {
         this.pullRefreshHint.setAccessibilityLiveRegion(1);
         this.pullRefreshHint.setVisibility(View.GONE);
         body.addView(this.pullRefreshHint, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        // Кнопка возврата в навигатор вместо шапки.
+        this.menuFab = text("☰", 20, ink(), true);
+        this.menuFab.setGravity(Gravity.CENTER);
+        this.menuFab.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x33FFFFFF : 0x26303030), glass(22), null));
+        this.menuFab.setContentDescription("Меню");
+        this.menuFab.setFocusable(true);
+        this.menuFab.setElevation(dp(4.0f));
+        this.menuFab.setOnClickListener(v -> showFeedDrawer(true));
+        FrameLayout.LayoutParams fabMenuParams = new FrameLayout.LayoutParams(dp(44.0f), dp(44.0f), Gravity.TOP | Gravity.LEFT);
+        fabMenuParams.leftMargin = dp(10.0f);
+        fabMenuParams.topMargin = dp(8.0f);
+        body.addView(this.menuFab, fabMenuParams);
         this.compose = column();
         column.addView(this.compose, new LinearLayout.LayoutParams(-1, -2));
         this.mainDock = new LinearLayout(this);
@@ -1059,7 +1074,8 @@ public final class MainActivity extends Activity {
     }
 
     private void renderDock() {
-        boolean visible = this.peer == null && !this.searchMode;
+        // Нижнего дока больше нет: все разделы — в навигаторе слева.
+        boolean visible = false;
         this.mainDock.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (!visible) {
             return;
@@ -1379,6 +1395,10 @@ public final class MainActivity extends Activity {
         // В профиле свайп листает вкладки, на краях — разделы.
         if ((this.page == 6 && this.openProfile == null && !this.friendsOpen) || isChatsPage()) {
             int next = (isChatsPage() ? PROFILE_CHATS : this.feedSection) + direction;
+            if (next == PROFILE_ALBUM) {
+                // Раздела «Альбом» больше нет — перешагиваем через него.
+                next += direction;
+            }
             if (next >= 0 && next < PROFILE_SECTIONS.length) {
                 selectProfileTab(next);
                 return;
@@ -1787,7 +1807,6 @@ public final class MainActivity extends Activity {
             case NAV_PROFILE:
                 navGroup(channels, "Моя страница");
                 navChannel(channels, "#", "Лента", () -> this.page == 6 && this.feedSection == PROFILE_FEED && !this.friendsOpen, () -> selectProfileTab(PROFILE_FEED));
-                navChannel(channels, "▦", "Альбом", () -> this.page == 6 && this.feedSection == PROFILE_ALBUM && !this.friendsOpen, () -> selectProfileTab(PROFILE_ALBUM));
                 navChannel(channels, "☆", "Рекомендации", () -> this.page == 6 && this.feedSection == PROFILE_RECS && !this.friendsOpen, () -> selectProfileTab(PROFILE_RECS));
                 navChannel(channels, "♡", "Друзья", () -> this.page == 6 && this.friendsOpen, () -> {
                     selectProfileTab(PROFILE_FEED);
@@ -1800,6 +1819,10 @@ public final class MainActivity extends Activity {
                 navChannel(channels, "▤", "Архив", () -> isChatsPage() && this.sectionArchive, () -> {
                     showMainMessages();
                     setSectionArchive(true);
+                });
+                navChannel(channels, "⌕", "Поиск", () -> false, () -> {
+                    showMainMessages();
+                    openSearch();
                 });
                 navChannel(channels, "+", "Новый чат", () -> false, () -> {
                     showMainMessages();
@@ -3462,7 +3485,6 @@ public final class MainActivity extends Activity {
             tabsParams.setMargins(dp(12.0f), 0, dp(12.0f), dp(12.0f));
             card.addView(tabs, tabsParams);
             addProfileSection(tabs, "Стена", PROFILE_FEED);
-            addProfileSection(tabs, "Фото", PROFILE_ALBUM);
             addProfileSection(tabs, "Реки", PROFILE_RECS);
         }
     }
@@ -5195,6 +5217,16 @@ public final class MainActivity extends Activity {
     private void updateHeader() {
         if (this.headerTitle == null || this.updates == null) {
             return;
+        }
+        // Шапка нужна только внутри чата (назад, имя, звонки) и в поиске; на разделах её нет.
+        boolean showHeader = this.peer != null || this.searchMode;
+        this.headerBar.setVisibility(showHeader ? View.VISIBLE : View.GONE);
+        if (this.menuFab != null) {
+            this.menuFab.setVisibility(showHeader ? View.GONE : View.VISIBLE);
+        }
+        int top = dp(showHeader ? 12.0f : 60.0f);
+        if (this.content.getPaddingTop() != top) {
+            this.content.setPadding(this.content.getPaddingLeft(), top, this.content.getPaddingRight(), this.content.getPaddingBottom());
         }
         boolean chatHeader = this.peer == null && isMainPage();
         boolean mainHeader = chatHeader && !this.searchMode;
