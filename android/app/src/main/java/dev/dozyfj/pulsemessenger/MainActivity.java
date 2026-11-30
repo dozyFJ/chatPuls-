@@ -1656,7 +1656,7 @@ public final class MainActivity extends Activity {
         ((ViewGroup) this.feedOverlay.getParent()).getChildAt(0).setImportantForAccessibility(4);
         renderFeedDrawer();
         this.feedPanel.animate().cancel();
-        if (!animate) {
+        if (!animate || !notifications) {
             this.feedPanel.setTranslationX(0.0f);
         } else {
             this.feedPanel.setTranslationX(-this.feedOverlay.getWidth());
@@ -1668,7 +1668,9 @@ public final class MainActivity extends Activity {
         if (this.feedOpen) {
             this.feedOpen = false;
             this.feedPanel.animate().cancel();
-            this.feedPanel.animate().translationX(-this.feedPanel.getWidth()).setDuration(170L).withEndAction(() -> {
+            // Главная страница навигатора меняется на раздел сразу, без выезда в сторону.
+            this.feedPanel.animate().translationX(this.notificationDrawer ? -this.feedPanel.getWidth() : 0.0f)
+                    .setDuration(this.notificationDrawer ? 170L : 0L).withEndAction(() -> {
                 if (!this.feedOpen) {
                     this.feedOverlay.setVisibility(View.GONE);
                     if (this.peer != null) {
@@ -1684,7 +1686,12 @@ public final class MainActivity extends Activity {
     private void renderFeedDrawer() {
         this.drawerTitle.setText(this.notificationDrawer ? "Центр уведомлений" : "Pulse");
         this.drawerClose.setContentDescription(this.notificationDrawer ? "Закрыть центр уведомлений" : "Закрыть навигацию");
-        this.drawerClose.setText(this.notificationDrawer ? "×" : "›");
+        this.drawerClose.setText("×");
+        // Навигатор — это главная страница, а не выезжающее меню: закрывать его нечем, уйти можно только кнопкой раздела.
+        this.drawerClose.setVisibility(this.notificationDrawer ? View.VISIBLE : View.GONE);
+        this.drawerTitle.setGravity(this.notificationDrawer ? Gravity.CENTER : Gravity.CENTER_VERTICAL | Gravity.START);
+        this.drawerTitle.setPadding(this.notificationDrawer ? 0 : dp(8.0f), 0, 0, 0);
+        this.drawerTitle.setTextSize(this.notificationDrawer ? 20 : 24);
         this.notificationTabs.setVisibility(this.notificationDrawer ? View.VISIBLE : View.GONE);
         this.feedScroll.setVisibility(this.notificationDrawer ? View.VISIBLE : View.GONE);
         this.navigator.setVisibility(this.notificationDrawer ? View.GONE : View.VISIBLE);
