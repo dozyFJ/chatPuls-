@@ -760,7 +760,7 @@ public final class MainActivity extends Activity {
         // Pill Tab Bar подразделов: дорожка, по которой переезжает акцентная пилюля.
         this.channelStrip = new HorizontalScrollView(this);
         this.channelStrip.setHorizontalScrollBarEnabled(false);
-        this.channelStrip.setFillViewport(true);
+        this.channelStrip.setFillViewport(false);
         this.channelStrip.setClipToPadding(false);
         this.channelStrip.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(2.0f));
         this.channelTabs = new SlidingTabs(accentPill(20));
@@ -768,10 +768,10 @@ public final class MainActivity extends Activity {
         channelTrack.setColor(this.dark ? 0x26FFFFFF : 0x16000000);
         channelTrack.setCornerRadius(dp(23.0f));
         this.channelTabs.setBackground(channelTrack);
-        this.channelStrip.addView(this.channelTabs, new FrameLayout.LayoutParams(-1, -2));
+        this.channelStrip.addView(this.channelTabs, new FrameLayout.LayoutParams(-2, -2));
         this.channelRow = new LinearLayout(this);
         this.channelRow.setPadding(dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f));
-        this.channelTabs.addView(this.channelRow, new FrameLayout.LayoutParams(-1, -2));
+        this.channelTabs.addView(this.channelRow, new FrameLayout.LayoutParams(-2, -2));
         buildCallFilters(rightColumn);
         FrameLayout body = new FrameLayout(this);
         this.body = body;
@@ -2023,17 +2023,17 @@ public final class MainActivity extends Activity {
             @Override
             public void channel(String glyph, String label, NavCheck active, Runnable open) {
                 boolean on = active.active();
-                TextView chip = text(label, 14, on ? onAccent() : ink(), true);
+                TextView chip = text(label, 13, on ? onAccent() : ink(), true);
                 chip.setGravity(Gravity.CENTER);
                 chip.setSingleLine(true);
-                chip.setPadding(dp(14.0f), 0, dp(14.0f), 0);
+                chip.setPadding(dp(13.0f), 0, dp(13.0f), 0);
                 chip.setFocusable(true);
                 chip.setSelected(on);
                 chip.setOnClickListener(v -> {
                     MainActivity.this.channelTabs.moveTo(chip, true);
                     open.run();
                 });
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(40.0f), 1.0f);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(38.0f));
                 MainActivity.this.channelRow.addView(chip, params);
                 if (on) {
                     activeTab[0] = chip;
@@ -3664,7 +3664,7 @@ public final class MainActivity extends Activity {
             storyActions();
             return true;
         });
-        details.addView(story, new LinearLayout.LayoutParams(dp(92.0f), dp(92.0f)));
+        details.addView(story, new LinearLayout.LayoutParams(dp(76.0f), dp(76.0f)));
         details.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1.0f));
         ImageView edit = new ImageView(this);
         edit.setImageResource(R.drawable.ic_profile_edit);
@@ -3685,10 +3685,29 @@ public final class MainActivity extends Activity {
         if (!name.isEmpty()) {
             fields.addView(text(name, 20, ink(), true));
         }
-        addProfileField(fields, "chatId", onlineAccount() ? "@" + user() : "");
-        addProfileField(fields, "Почта", this.preferences.getString(key + "email", ""));
+        if (onlineAccount()) {
+            addProfileField(fields, "chatId", "@" + user());
+        } else {
+            TextView login = text("Войти в аккаунт", 14, onAccent(), true);
+            login.setGravity(Gravity.CENTER);
+            login.setPadding(dp(18.0f), 0, dp(18.0f), 0);
+            login.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), accentPill(20), null));
+            login.setFocusable(true);
+            login.setOnClickListener(v -> {
+                this.settingsTab = 1;
+                openPage(2);
+            });
+            LinearLayout.LayoutParams loginParams = new LinearLayout.LayoutParams(-2, dp(40.0f));
+            loginParams.topMargin = dp(4.0f);
+            fields.addView(login, loginParams);
+        }
+        String email = this.preferences.getString(key + "email", "");
+        if (!email.isEmpty()) {
+            addProfileField(fields, "Почта", email);
+        }
         addSocialCounters(fields);
-        if (showSections) {
+        if (false && showSections) {
+            // Вкладки профиля теперь в Pill Tab Bar внизу правой части.
             LinearLayout tabs = new LinearLayout(this);
             LinearLayout.LayoutParams tabsParams = new LinearLayout.LayoutParams(-1, -2);
             tabsParams.setMargins(dp(12.0f), 0, dp(12.0f), dp(12.0f));
