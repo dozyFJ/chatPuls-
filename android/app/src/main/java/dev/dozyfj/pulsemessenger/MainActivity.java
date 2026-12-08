@@ -3718,9 +3718,13 @@ public final class MainActivity extends Activity {
             pill.setContentDescription(labels[i]);
             pill.setOnClickListener(v -> openFriends());
             pop(pill, 0.95f);
-            values[i] = text("…", 18, ink(), true);
-            pill.addView(values[i]);
-            pill.addView(text(labels[i], 12, muted(), false));
+            values[i] = text("—", 18, ink(), true);
+            values[i].setGravity(Gravity.CENTER);
+            pill.addView(values[i], new LinearLayout.LayoutParams(-1, -2));
+            TextView caption = text(labels[i], 12, muted(), false);
+            caption.setGravity(Gravity.CENTER);
+            caption.setSingleLine(true);
+            pill.addView(caption, new LinearLayout.LayoutParams(-1, -2));
             LinearLayout.LayoutParams pillParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
             if (i > 0) {
                 pillParams.setMarginStart(dp(8.0f));
@@ -4104,11 +4108,12 @@ public final class MainActivity extends Activity {
         names.setGravity(Gravity.CENTER_VERTICAL);
         names.setPadding(dp(12.0f), 0, dp(8.0f), 0);
         String shownName = this.preferences.getString(key + "name", "");
-        TextView nameView = text(shownName.isEmpty() ? (user().isEmpty() ? "Мой профиль" : user()) : shownName, 18, ink(), true);
+        // Если имя не задано, показываем только @chatId (без дубля ника).
+        TextView nameView = text(shownName.isEmpty() ? (onlineAccount() ? "@" + user() : "Мой профиль") : shownName, 18, ink(), true);
         nameView.setSingleLine(true);
         nameView.setEllipsize(TextUtils.TruncateAt.END);
         names.addView(nameView);
-        if (onlineAccount()) {
+        if (onlineAccount() && !shownName.isEmpty()) {
             TextView idView = text("@" + user(), 14, muted(), false);
             idView.setSingleLine(true);
             idView.setEllipsize(TextUtils.TruncateAt.END);
