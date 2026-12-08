@@ -1604,6 +1604,8 @@ public final class MainActivity extends Activity {
             tab = this.feedSection == PROFILE_RECS ? 1 : 0;
         } else if (current == NAV_COMMUNITIES) {
             tab = this.communityCategory + 1;
+        } else if (current == NAV_CALLS) {
+            tab = java.util.Arrays.asList(VISIBLE_CALL_FILTERS).indexOf(this.callFilter);
         }
         return slot * 100 + tab;
     }
@@ -1721,28 +1723,31 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Звонки: вместо вкладок-фильтров — разделы внутри списка (пропущенные, входящие, исходящие). */
+    /** Звонки: вкладки-пилюли (Все · Пропущенные · Входящие · Исходящие), внутри — разделы по дням. */
     private void showCallHistory() {
         this.content.removeAllViews();
-        List<CallHistory.Entry> missed = new ArrayList<>();
-        List<CallHistory.Entry> incoming = new ArrayList<>();
-        List<CallHistory.Entry> outgoing = new ArrayList<>();
+        java.util.LinkedHashMap<String, List<CallHistory.Entry>> days = new java.util.LinkedHashMap<>();
         for (CallHistory.Entry entry : this.callHistory.entries(owner())) {
-            if (CallFilter.MISSED.matches(entry)) {
-                missed.add(entry);
-            } else if (entry.incoming()) {
-                incoming.add(entry);
-            } else {
-                outgoing.add(entry);
+            if (!this.callFilter.matches(entry)) {
+                continue;
             }
+            String day;
+            if (DateUtils.isToday(entry.time())) {
+                day = "Сегодня";
+            } else if (DateUtils.isToday(entry.time() + DateUtils.DAY_IN_MILLIS)) {
+                day = "Вчера";
+            } else {
+                day = DateUtils.formatDateTime(this, entry.time(), DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_NO_YEAR);
+            }
+            days.computeIfAbsent(day, k -> new ArrayList<>()).add(entry);
         }
-        if (missed.isEmpty() && incoming.isEmpty() && outgoing.isEmpty()) {
-            emptyState(this.content, R.drawable.ic_audio_call, "Звонков пока нет.", null, null);
+        if (days.isEmpty()) {
+            emptyState(this.content, R.drawable.ic_audio_call, this.callFilter.empty, null, null);
             return;
         }
-        addCallSection("Пропущенные", R.drawable.ic_call_decline, 0xFFE5484D, missed);
-        addCallSection("Входящие", R.drawable.ic_arrow_down, accent(), incoming);
-        addCallSection("Исходящие", R.drawable.ic_arrow_up, accent(), outgoing);
+        for (java.util.Map.Entry<String, List<CallHistory.Entry>> day : days.entrySet()) {
+            addCallSection(day.getKey(), 0, 0, day.getValue());
+        }
     }
 
     private void addCallSection(String title, int icon, int tint, List<CallHistory.Entry> entries) {
@@ -1775,21 +1780,22 @@ public final class MainActivity extends Activity {
             round.setShape(GradientDrawable.OVAL);
             round.setColor(secondaryContainer());
             badge.setBackground(round);
+            // Иконка по типу звонка: пропущенный — красная трубка, входящий — стрелка вниз, исходящий — вверх.
+            boolean missed = CallFilter.MISSED.matches(entry);
+            int rowIcon = missed ? R.drawable.ic_call_decline : entry.incoming() ? R.drawable.ic_arrow_down : R.drawable.ic_arrow_up;
+            int rowTint = missed ? 0xFFE5484D : accent();
             ImageView picture = new ImageView(this);
-            picture.setImageResource(icon);
-            picture.setImageTintList(ColorStateList.valueOf(tint));
+            picture.setImageResource(rowIcon);
+            picture.setImageTintList(ColorStateList.valueOf(rowTint));
             badge.addView(picture, new FrameLayout.LayoutParams(dp(18.0f), dp(18.0f), Gravity.CENTER));
             LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(38.0f), dp(38.0f));
             badgeParams.setMarginEnd(dp(12.0f));
             row.addView(badge, badgeParams);
             LinearLayout texts = column();
-            texts.addView(text(entry.peer(), 15, tint == accent() ? ink() : tint, true));
-            texts.addView(text(entry.outcome().label, 12, muted(), false));
+            texts.addView(text(entry.peer(), 15, missed ? rowTint : ink(), true));
+            texts.addView(text((entry.incoming() ? "Входящий" : "Исходящий") + " · " + entry.outcome().label, 12, muted(), false));
             row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
-            String when = DateUtils.isToday(entry.time())
-                    ? DateFormat.getTimeFormat(this).format(Long.valueOf(entry.time()))
-                    : DateFormat.getDateFormat(this).format(Long.valueOf(entry.time()));
-            row.addView(text(when, 12, muted(), false));
+            row.addView(text(DateFormat.getTimeFormat(this).format(Long.valueOf(entry.time())), 12, muted(), false)); // день — в заголовке раздела
             group.addView(row, new LinearLayout.LayoutParams(-1, dp(60.0f)));
         }
     }
@@ -1834,7 +1840,7 @@ public final class MainActivity extends Activity {
                 opens.add(open);
             }
         });
-        if (current != NAV_CALLS && checks.size() > 1) {
+        if (checks.size() > 1) {
             int active = -1;
             for (int i = 0; i < checks.size(); i++) {
                 if (checks.get(i).active()) {
@@ -2419,14 +2425,11 @@ public final class MainActivity extends Activity {
             this.sideRail.addView(item, new LinearLayout.LayoutParams(dockItemWidth, dp(54.0f)));
         }
         this.lastDockServer = current;
-        if (current == NAV_CALLS) {
-            return; // У звонков свои фильтры над списком.
-        }
         this.channelRow.removeAllViews();
         final int[] count = {0};
         final TextView[] activeTab = {null};
         // В профиле вкладки — пилюлями (заливка), в остальных разделах — с полоской под текстом.
-        final boolean pills = current == NAV_PROFILE; // в профиле — пилюли (пользователь выбрал их окончательно), в остальных разделах — полоска
+        final boolean pills = current == NAV_PROFILE || current == NAV_CALLS; // в профиле и звонках — пилюли (пользователь выбрал их окончательно), в остальных разделах — полоска
         this.channelStrip.setBackground(pills ? null : tabDivider());
         this.channelStrip.setPadding(dp(pills ? 14.0f : 6.0f), dp(pills ? 10.0f : 2.0f), dp(pills ? 14.0f : 6.0f), dp(pills ? 4.0f : 0.0f));
         buildChannels(current, new ChannelSink() {
