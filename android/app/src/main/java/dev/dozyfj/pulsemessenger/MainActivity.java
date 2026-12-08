@@ -1240,8 +1240,39 @@ public final class MainActivity extends Activity {
         });
     }
 
+    /** Узор-фон раздела: свои иконки на каждой странице, очень бледно. */
+    private String patternKey = "";
+
+    private void applySectionPattern() {
+        int[] icons;
+        String key;
+        if (this.peer != null || this.page == 0 || this.page == 1) {
+            key = "chats";
+            icons = new int[]{R.drawable.ic_chat_empty, R.drawable.ic_pulse_mark, R.drawable.ic_send, R.drawable.ic_mic, R.drawable.ic_contacts};
+        } else if (this.page == 7) {
+            key = "calls";
+            icons = new int[]{R.drawable.ic_audio_call, R.drawable.ic_video_call, R.drawable.ic_mic};
+        } else if (this.page == 4) {
+            key = "communities";
+            icons = new int[]{R.drawable.ic_community_rail, R.drawable.ic_star, R.drawable.ic_mic, R.drawable.ic_server, R.drawable.ic_chat_empty};
+        } else if (this.page == 6) {
+            key = "profile";
+            icons = new int[]{R.drawable.ic_feed_profile, R.drawable.ic_image, R.drawable.ic_star, R.drawable.ic_pulse_mark};
+        } else {
+            key = "settings";
+            icons = new int[]{R.drawable.ic_settings, R.drawable.ic_server, R.drawable.ic_archive};
+        }
+        key = key + (this.dark ? "|d" : "|l");
+        if (key.equals(this.patternKey) || this.body == null) {
+            return;
+        }
+        this.patternKey = key;
+        this.body.setBackground(new IconPattern(this, icons, ink(), this.dark ? 16 : 14));
+    }
+
     private void render() {
         this.socialGeneration++;
+        applySectionPattern();
         if (this.page != 6 || this.peer != null) {
             this.openProfile = null;
             this.friendsOpen = false;
@@ -4884,7 +4915,7 @@ public final class MainActivity extends Activity {
             LinearLayout linearLayout = new LinearLayout(this);
             linearLayout.setGravity(Gravity.CENTER_VERTICAL);
             // Ровный список как в Telegram: без карточек, фон страницы (непрозрачный — для свайпа).
-            linearLayout.setBackground(surface(surfaceColor(), 16, 0));
+            linearLayout.setBackground(null); // прозрачно — виден узор раздела
             linearLayout.setClipToOutline(z2);
             ChatStore.Message preview = latest.get(name);
             LinearLayout linearLayout2 = new LinearLayout(this);
