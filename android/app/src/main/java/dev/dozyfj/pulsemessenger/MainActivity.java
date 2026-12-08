@@ -1345,6 +1345,9 @@ public final class MainActivity extends Activity {
                 this.content.animate().alpha(1.0f).translationY(0.0f).setDuration(170L)
                         .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
             }
+            // Страховка: если анимацию кто-то прервёт, через 0.4 с ставим страницу на место.
+            this.content.removeCallbacks(this.settleContent);
+            this.content.postDelayed(this.settleContent, 400L);
         }
         this.list = null;
         this.messageInput = null;
@@ -1409,9 +1412,7 @@ public final class MainActivity extends Activity {
         }
         this.scroll.scrollTo(0, 0);
         refreshScrollControls();
-        this.content.animate().cancel();
-        this.content.setAlpha(0.85f);
-        this.content.animate().alpha(1.0f).setDuration(120L).start();
+        // Анимацию смены экрана здесь не отменяем — иначе страница застревает сдвинутой вбок (баг 0.8.4).
     }
 
     private LinearLayout newCard() {
@@ -1556,6 +1557,11 @@ public final class MainActivity extends Activity {
     }
 
     private int lastTabPosition = -1;
+    private final Runnable settleContent = () -> {
+        this.content.setTranslationX(0.0f);
+        this.content.setTranslationY(0.0f);
+        this.content.setAlpha(1.0f);
+    };
 
     /** Порядковый номер «страницы» для направления анимации: раздел дока × 100 + вкладка внутри. -1 — не вкладка (чат, чужой профиль, папка). */
     private int tabPosition() {
