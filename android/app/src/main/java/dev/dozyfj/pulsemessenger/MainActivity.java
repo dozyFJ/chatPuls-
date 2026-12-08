@@ -1102,7 +1102,7 @@ public final class MainActivity extends Activity {
         return true;
     }
 
-    /** Боковое меню из бургера в шапке. */
+    /** Меню из бургера в шапке — нижний лист (bottom sheet). */
     private void showMainMenu() {
         final Dialog menu = new Dialog(this);
         menu.requestWindowFeature(1);
@@ -1110,9 +1110,14 @@ public final class MainActivity extends Activity {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(containerLow());
         float r = dp(24.0f);
-        shape.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
-        panel.setBackground(shape);
-        panel.setPadding(dp(12.0f), dp(28.0f), dp(12.0f), dp(16.0f));
+        shape.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        panel.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(20.0f));
+        View handle = new View(this);
+        handle.setBackground(surface(surfaceOutline(), 3, 0));
+        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(36.0f), dp(4.0f));
+        handleParams.gravity = Gravity.CENTER_HORIZONTAL;
+        handleParams.bottomMargin = dp(16.0f);
+        panel.addView(handle, handleParams);
         LinearLayout me = new LinearLayout(this);
         me.setGravity(Gravity.CENTER_VERTICAL);
         me.setPadding(dp(12.0f), 0, dp(12.0f), dp(18.0f));
@@ -1151,13 +1156,14 @@ public final class MainActivity extends Activity {
         android.view.Window window = menu.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(0));
-            window.setGravity(Gravity.START | Gravity.FILL_VERTICAL);
-            window.setLayout(Math.min(dp(300.0f), getResources().getDisplayMetrics().widthPixels * 4 / 5), -1);
+            window.setGravity(Gravity.BOTTOM);
+            window.setLayout(-1, -2);
             window.setWindowAnimations(android.R.style.Animation_Translucent);
         }
+        menu.setCanceledOnTouchOutside(true);
         menu.show();
-        scroller.setTranslationX(-dp(300.0f));
-        scroller.animate().translationX(0).setDuration(220L).start();
+        scroller.setTranslationY(dp(480.0f));
+        scroller.animate().translationY(0).setDuration(240L).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
 
     private void addMainMenuItem(LinearLayout panel, Dialog menu, int icon, String label, Runnable action) {
