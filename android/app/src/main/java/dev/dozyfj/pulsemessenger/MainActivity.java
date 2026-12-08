@@ -698,7 +698,7 @@ public final class MainActivity extends Activity {
         column2.addView(headerLine, new LinearLayout.LayoutParams(-1, -2));
         headerLine.addView(headingRow, new FrameLayout.LayoutParams(-1, -2));
         this.pulseBrand = buildPulseBrand();
-        this.headerBack = headerControl("‹");
+        this.headerBack = iconOnly(headerControl(""), R.drawable.ic_back, 22, headerInk());
         headingRow.addView(this.headerBack, new LinearLayout.LayoutParams(dp(40.0f), dp(40.0f)));
         this.headerMenuButton = headerControl("☰");
         this.headerMenuButton.setContentDescription("Меню");
@@ -753,15 +753,10 @@ public final class MainActivity extends Activity {
         this.settingsButton.setFocusable(true);
         this.settingsButton.setOnClickListener(v -> openPage(2));
         headingRow.addView(this.settingsButton, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
-        this.audioCallButton = text("Звонок", 12, headerInk(), true);
+        this.audioCallButton = text("", 12, headerInk(), true);
         this.audioCallButton.setGravity(Gravity.CENTER);
-        Drawable handset = getDrawable(R.drawable.ic_audio_call).mutate();
-        handset.setTint(headerInk());
-        handset.setBounds(0, 0, dp(15.0f), dp(15.0f));
-        this.audioCallButton.setPadding(dp(7.0f), 0, dp(7.0f), 0);
-        this.audioCallButton.setCompoundDrawablePadding(dp(4.0f));
-        this.audioCallButton.setCompoundDrawablesRelative(handset, null, null, null);
-        this.audioCallButton.setBackground(surface(containerHigh(), 18, 0));
+        iconOnly(this.audioCallButton, R.drawable.ic_audio_call, 21, headerInk());
+        this.audioCallButton.setBackground(headerRipple());
         this.audioCallButton.setContentDescription("Аудиозвонок");
         this.audioCallButton.setFocusable(true);
         this.audioCallButton.setOnClickListener(v -> {
@@ -770,7 +765,7 @@ public final class MainActivity extends Activity {
             }
 
         });
-        headingRow.addView(this.audioCallButton, new LinearLayout.LayoutParams(dp(76.0f), dp(36.0f)));
+        headingRow.addView(this.audioCallButton, new LinearLayout.LayoutParams(dp(40.0f), dp(40.0f)));
         this.videoCallButton = addCallButton(headingRow, R.drawable.ic_video_call, "Видеозвонок");
         this.headerAction = headerControl("↻");
         headingRow.addView(this.headerAction, new LinearLayout.LayoutParams(dp(38.0f), dp(40.0f)));
@@ -821,10 +816,10 @@ public final class MainActivity extends Activity {
         this.scroll.addView(this.content);
         this.scrollActions = new LinearLayout(this);
         this.scrollActions.setGravity(Gravity.CENTER_VERTICAL);
-        this.scrollUpButton = floatingButton("↑", "К началу списка");
+        this.scrollUpButton = iconOnly(floatingButton("", "К началу списка"), R.drawable.ic_arrow_up, 20, onAccent());
         this.scrollUpButton.setVisibility(View.GONE);
         this.scrollUpButton.setOnClickListener(v -> this.scroll.smoothScrollTo(0, 0));
-        this.scrollDownButton = floatingButton("↓", "К концу списка");
+        this.scrollDownButton = iconOnly(floatingButton("", "К концу списка"), R.drawable.ic_arrow_down, 20, onAccent());
         this.scrollDownButton.setOnClickListener(v -> this.scroll.smoothScrollTo(0, this.content.getHeight()));
         int i = 2;
         int i2 = 0;
@@ -1307,6 +1302,20 @@ public final class MainActivity extends Activity {
         render();
     }
 
+    /** Векторная иконка по центру кнопки вместо символа из шрифта. */
+    private <T extends TextView> T iconOnly(T view, int icon, int sizeDp, int tint) {
+        view.setText("");
+        Drawable drawable = getDrawable(icon).mutate();
+        drawable.setTint(tint);
+        LayerDrawable layer = new LayerDrawable(new Drawable[]{drawable});
+        layer.setLayerGravity(0, Gravity.CENTER);
+        layer.setLayerSize(0, dp(sizeDp), dp(sizeDp));
+        view.setForeground(layer);
+        return view;
+    }
+
+    private static final int[] AVATAR_COLORS = {0xFF10B981, 0xFF0EA5E9, 0xFFF59E0B, 0xFFEF4444, 0xFF8B5CF6, 0xFFEC4899, 0xFF14B8A6};
+
     private Drawable headerRipple() {
         GradientDrawable mask = new GradientDrawable();
         mask.setShape(GradientDrawable.OVAL);
@@ -1630,7 +1639,7 @@ public final class MainActivity extends Activity {
         this.drawerTitle = text("Лента", 20, headerInk(), true);
         this.drawerTitle.setGravity(Gravity.CENTER);
         this.feedHeader.addView(this.drawerTitle, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        this.drawerClose = headerControl("×");
+        this.drawerClose = iconOnly(headerControl(""), R.drawable.ic_close, 20, headerInk());
         this.drawerClose.setOnClickListener(v -> hideFeedDrawer());
         this.feedHeader.addView(this.drawerClose, new LinearLayout.LayoutParams(dp(40.0f), dp(40.0f)));
         buildNotificationTabs();
@@ -1872,12 +1881,12 @@ public final class MainActivity extends Activity {
                 break;
             case NAV_CHATS:
                 sink.group("Личные сообщения");
-                sink.channel("#", "Все чаты", () -> isChatsPage() && !this.sectionArchive, this::showMainMessages);
+                sink.channel("#", "Все чаты", () -> isChatsPage() && this.chatFilter != 2, this::showMainMessages);
                 sink.channel("#", "Каналы", () -> this.page == 0 && this.allChatsTab == 2, () -> selectAllChatsTab(2));
                 sink.channel("#", "Контакты", () -> this.page == 1, () -> selectAllChatsTab(4));
-                sink.channel("▤", "Архив", () -> isChatsPage() && this.sectionArchive, () -> {
+                sink.channel("▤", "Архив", () -> isChatsPage() && this.chatFilter == 2, () -> {
                     showMainMessages();
-                    setSectionArchive(true);
+                    selectHeaderFilter(2);
                 });
                 sink.channel("+", "Новый чат", () -> false, () -> {
                     showMainMessages();
@@ -2342,7 +2351,7 @@ public final class MainActivity extends Activity {
         panel.setBackground(barSurface(surfaceColor(), 80));
         panel.setVisibility(View.GONE);
         panel.setClickable(true);
-        TextView back = headerControl("‹");
+        TextView back = iconOnly(headerControl(""), R.drawable.ic_back, 22, headerInk());
         back.setContentDescription("Закрыть поиск");
         back.setOnClickListener(v -> closeSearch());
         panel.addView(back, new LinearLayout.LayoutParams(dp(40.0f), dp(40.0f)));
@@ -2659,9 +2668,9 @@ public final class MainActivity extends Activity {
     private static String levelLabel(String level) {
         switch (level) {
             case "close":
-                return "Близкий 💗";
+                return "Близкий";
             case "friend":
-                return "Друг 🤝";
+                return "Друг";
             case "following":
                 return "Вы подписаны";
             case "follower":
@@ -3201,7 +3210,7 @@ public final class MainActivity extends Activity {
             who.addView(text(mine ? "Вы" : "@" + author, 14, ink(), true));
             String audience = post.optString("audience");
             String meta = DateUtils.getRelativeTimeSpanString(post.optLong("time"), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-                    + (audience.equals("close") ? " · 💗 близким" : audience.equals("friends") ? " · 🤝 друзьям" : "");
+                    + (audience.equals("close") ? " · близким" : audience.equals("friends") ? " · друзьям" : "");
             who.addView(text(meta, 12, muted(), false));
             head.addView(who, new LinearLayout.LayoutParams(0, -2, 1.0f));
             card.addView(head);
@@ -3296,7 +3305,7 @@ public final class MainActivity extends Activity {
             }
             picks.sort((a, b) -> Boolean.compare(b.optBoolean("followsMe"), a.optBoolean("followsMe")));
             if (picks.isEmpty()) {
-                newCard(list).addView(text("Вы уже подписаны на всех на этом сервере 🎉", 14, muted(), false));
+                newCard(list).addView(text("Вы уже подписаны на всех на этом сервере", 14, muted(), false));
                 return;
             }
             TextView title = text("Возможно, вы знакомы", 13, muted(), true);
@@ -3623,7 +3632,12 @@ public final class MainActivity extends Activity {
         }
         backdrop.addView(card, new FrameLayout.LayoutParams(-1, -2));
 
-        TextView changeCover = text(coverImage != null ? "🖼  Сменить фон" : "🖼  Добавить фон", 12, 0xFFFFFFFF, true);
+        TextView changeCover = text(coverImage != null ? "Сменить фон" : "Добавить фон", 12, 0xFFFFFFFF, true);
+        Drawable coverIcon = getDrawable(R.drawable.ic_image).mutate();
+        coverIcon.setTint(0xFFFFFFFF);
+        coverIcon.setBounds(0, 0, dp(16.0f), dp(16.0f));
+        changeCover.setCompoundDrawablesRelative(coverIcon, null, null, null);
+        changeCover.setCompoundDrawablePadding(dp(6.0f));
         changeCover.setGravity(Gravity.CENTER);
         changeCover.setPadding(dp(12.0f), 0, dp(12.0f), 0);
         changeCover.setBackground(surface(0x66000000, 16, 0));
@@ -3773,6 +3787,11 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private static String initialOf(String name) {
+        String label = name == null ? "" : name.trim();
+        return label.isEmpty() ? "?" : label.substring(0, label.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
+    }
+
     private void showProfilePhoto(FrameLayout frame, String key, String fallback, int placeholderSize, int placeholderColor) {
         frame.removeAllViews();
         Bitmap avatar = loadProfilePhoto(key);
@@ -3783,8 +3802,14 @@ public final class MainActivity extends Activity {
             frame.addView(picture, new FrameLayout.LayoutParams(-1, -1));
             return;
         }
-        TextView placeholder = text(fallback, placeholderSize, placeholderColor, true);
+        // Нет фото — первая буква на цветном кружке, как в Telegram.
+        String letter = fallback == null || fallback.isEmpty() || "♙".equals(fallback) ? initialOf(user()) : fallback;
+        TextView placeholder = text(letter, placeholderSize, 0xFFFFFFFF, true);
         placeholder.setGravity(Gravity.CENTER);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(AVATAR_COLORS[Math.floorMod(key.hashCode(), AVATAR_COLORS.length)]);
+        placeholder.setBackground(circle);
         frame.addView(placeholder, new FrameLayout.LayoutParams(-1, -1));
     }
 
@@ -3957,7 +3982,7 @@ public final class MainActivity extends Activity {
         LinearLayout pane = column();
         linearLayout.addView(pane, new LinearLayout.LayoutParams(0, -2, 1.0f));
         addArchiveRow(pane, this.sectionArchive, "К сообществам", () -> setSectionArchive(!this.sectionArchive));
-        newCard(pane).addView(text(this.sectionArchive ? "В архиве пока нет сообществ." : "Сообществ пока нет.", 15, muted(), false));
+        emptyState(pane, R.drawable.ic_community_rail, this.sectionArchive ? "В архиве пока нет сообществ." : "Сообществ пока нет.", null, null);
     }
 
     private void addArchiveRow(boolean open, String backLabel, Runnable action) {
@@ -3976,7 +4001,34 @@ public final class MainActivity extends Activity {
 
     private void showSectionWithArchive(String backLabel, String empty, String archiveEmpty) {
         addArchiveRow(this.sectionArchive, backLabel, () -> setSectionArchive(!this.sectionArchive));
-        newCard().addView(text(this.sectionArchive ? archiveEmpty : empty, 15, muted(), false));
+        emptyState(this.content, R.drawable.ic_feed_channels, this.sectionArchive ? archiveEmpty : empty, null, null);
+    }
+
+    /** Пустой экран: иконка по центру, подпись и (необязательно) кнопка действия. */
+    private void emptyState(LinearLayout parent, int icon, String message, String actionLabel, Runnable action) {
+        LinearLayout box = column();
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(24.0f), dp(48.0f), dp(24.0f), dp(24.0f));
+        FrameLayout badge = new FrameLayout(this);
+        badge.setBackground(surface(secondaryContainer(), 28, 0));
+        ImageView picture = new ImageView(this);
+        picture.setImageResource(icon);
+        picture.setImageTintList(ColorStateList.valueOf(accent()));
+        badge.addView(picture, new FrameLayout.LayoutParams(dp(32.0f), dp(32.0f), Gravity.CENTER));
+        box.addView(badge, new LinearLayout.LayoutParams(dp(72.0f), dp(72.0f)));
+        TextView label = text(message, 15, muted(), false);
+        label.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-2, -2);
+        labelParams.topMargin = dp(14.0f);
+        box.addView(label, labelParams);
+        if (actionLabel != null && action != null) {
+            Button button = button(actionLabel, true);
+            button.setOnClickListener(v -> action.run());
+            LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-2, dp(44.0f));
+            buttonParams.topMargin = dp(16.0f);
+            box.addView(button, buttonParams);
+        }
+        parent.addView(box, new LinearLayout.LayoutParams(-1, -2));
     }
 
     // Плашка поиска над чатами, как в Telegram: нажатие открывает поиск по всему приложению.
@@ -4003,9 +4055,7 @@ public final class MainActivity extends Activity {
 
     private void showChats() {
         if (this.page == 0) {
-            addChatSearchPill();
-            final boolean archived = this.chatFilter == 2;
-            addArchiveRow(archived, "К чатам", () -> selectHeaderFilter(archived ? 0 : 2));
+            addChatSearchPill(); // «Архив» — пилюлей сверху, отдельная карточка не нужна
         }
         this.list = column();
         this.content.addView(this.list, new LinearLayout.LayoutParams(-1, -2));
@@ -4038,9 +4088,10 @@ public final class MainActivity extends Activity {
             } else {
                 message = this.page == 1 ? "Пока здесь пусто. Нажмите «Новый контакт»." : "Пока здесь пусто. Нажмите «Создать чат».";
             }
-            TextView empty = text(message, 15, muted(), false);
-            empty.setPadding(0, dp(14.0f), 0, dp(8.0f));
-            this.list.addView(empty);
+            boolean canCreate = filter == 0;
+            emptyState(this.list, this.page == 1 ? R.drawable.ic_contacts : R.drawable.ic_chat_empty,
+                    canCreate ? (this.page == 1 ? "Контактов пока нет." : "Чатов пока нет.") : message,
+                    canCreate ? (this.page == 1 ? "Новый контакт" : "Создать чат") : null, this::newChat);
             return;
         }
         Map<String, ChatStore.Message> latest = this.page == 0 ? this.store.latestMessages(owner(), user()) : Collections.emptyMap();
@@ -4048,21 +4099,27 @@ public final class MainActivity extends Activity {
         for (final String name : names) {
             LinearLayout linearLayout = new LinearLayout(this);
             linearLayout.setGravity(Gravity.CENTER_VERTICAL);
-            linearLayout.setBackground(card());
+            // Ровный список как в Telegram: без карточек, фон страницы (непрозрачный — для свайпа).
+            linearLayout.setBackground(surface(surfaceColor(), 16, 0));
             linearLayout.setClipToOutline(z2);
             ChatStore.Message preview = latest.get(name);
             LinearLayout linearLayout2 = new LinearLayout(this);
             linearLayout2.setGravity(Gravity.CENTER_VERTICAL);
-            linearLayout2.setPadding(dp(12.0f), 0, dp(f), 0);
+            linearLayout2.setPadding(dp(4.0f), 0, dp(4.0f), 0);
             linearLayout2.setFocusable(z2);
+            linearLayout2.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), null, surface(0xFFFFFFFF, 16, 0)));
+            linearLayout2.setOnLongClickListener(v -> {
+                chatActions(name);
+                return true;
+            });
             linearLayout2.setOnClickListener(v -> {
                 this.peer = name;
                 this.page = 0;
                 render();
 
             });
-            LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(36.0f), dp(36.0f));
-            avatarParams.setMarginEnd(dp(10.0f));
+            LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(50.0f), dp(50.0f));
+            avatarParams.setMarginEnd(dp(12.0f));
             linearLayout2.addView(chatAvatar(name), avatarParams);
             LinearLayout column = column();
             column.setGravity(Gravity.CENTER_VERTICAL);
@@ -4110,22 +4167,15 @@ public final class MainActivity extends Activity {
                 i = -1;
             }
             linearLayout.addView(linearLayout2, new LinearLayout.LayoutParams(0, i, 1.0f));
-            if (this.page == 0) {
-                TextView read = chatRowAction("✓", 18);
-                read.setContentDescription("Отметить прочитанным: " + name);
-                read.setOnClickListener(v -> {
-                    this.store.markRead(owner(), user(), name, this.store.cursor(owner()));
-                    refreshChats();
-
-                });
-                linearLayout.addView(read, new LinearLayout.LayoutParams(dp(44.0f), -1));
+            if (this.page != 0) {
+                TextView actions = chatRowAction("", 20);
+                iconOnly(actions, R.drawable.ic_more, 20, muted());
+                actions.setContentDescription("Действия: " + name);
+                actions.setOnClickListener(v -> chatActions(name));
+                linearLayout.addView(actions, new LinearLayout.LayoutParams(dp(44.0f), -1));
             }
-            TextView actions = chatRowAction("⋯", 20);
-            actions.setContentDescription("Действия чата " + name);
-            actions.setOnClickListener(v -> chatActions(name));
-            linearLayout.addView(actions, new LinearLayout.LayoutParams(dp(48.0f), -1));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(preview == null ? 56.0f : 68.0f));
-            params.bottomMargin = dp(8.0f);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(72.0f));
+            params.bottomMargin = dp(2.0f);
             FrameLayout frameLayout = new FrameLayout(this);
             frameLayout.setTag(name);
             frameLayout.addView(linearLayout, new FrameLayout.LayoutParams(-1, -1));
@@ -4224,8 +4274,7 @@ public final class MainActivity extends Activity {
     private FrameLayout chatAvatar(String name) {
         FrameLayout avatar = outlinedAvatar();
         String label = name.trim();
-        String initial = label.isEmpty() ? "♙" : label.substring(0, label.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
-        showProfilePhoto(avatar, chatAvatarKey(name), initial, 15, ink());
+        showProfilePhoto(avatar, chatAvatarKey(name), initialOf(label), 19, ink());
         return avatar;
     }
 
@@ -4402,7 +4451,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
         inputParams.setMarginEnd(dp(6.0f));
         row.addView(this.messageInput, inputParams);
-        this.voiceButton = button("●", false);
+        this.voiceButton = iconOnly(button("", false), R.drawable.ic_mic, 22, ink());
         this.voiceButton.setContentDescription("Записать голосовое");
         this.voiceButton.setMinWidth(0);
         this.voiceButton.setMinimumWidth(0);
@@ -4418,7 +4467,7 @@ public final class MainActivity extends Activity {
             }
 
         });
-        Button send = button("➤", true);
+        Button send = iconOnly(button("", true), R.drawable.ic_send, 22, onAccent());
         send.setContentDescription("Отправить сообщение");
         row.addView(send, new LinearLayout.LayoutParams(dp(56.0f), dp(48.0f)));
         send.setOnClickListener(v -> {
@@ -4471,7 +4520,7 @@ public final class MainActivity extends Activity {
             });
             this.voiceRecorder.prepare();
             this.voiceRecorder.start();
-            this.voiceButton.setText("■");
+            iconOnly(this.voiceButton, R.drawable.ic_stop, 20, ink());
             this.voiceButton.setContentDescription("Остановить запись и отправить");
             Toast.makeText(this, "Запись до 15 секунд", Toast.LENGTH_SHORT).show();
         } catch (IOException | RuntimeException e) {
@@ -4499,7 +4548,7 @@ public final class MainActivity extends Activity {
             }
         }
         if (this.voiceButton != null) {
-            this.voiceButton.setText("●");
+            iconOnly(this.voiceButton, R.drawable.ic_mic, 22, ink());
             this.voiceButton.setContentDescription("Записать голосовое");
         }
         if (!send) {
@@ -5463,10 +5512,7 @@ public final class MainActivity extends Activity {
     private TextView headerControl(String glyph) {
         TextView control = text(glyph, 24, headerInk(), true);
         control.setGravity(Gravity.CENTER);
-        GradientDrawable background = new GradientDrawable();
-        background.setShape(1);
-        background.setColor(containerHigh());
-        control.setBackground(background);
+        control.setBackground(headerRipple());
         control.setClickable(true);
         control.setFocusable(true);
         return control;
@@ -5515,7 +5561,7 @@ public final class MainActivity extends Activity {
         this.searchButton.setVisibility(chatHeader ? View.VISIBLE : View.GONE);
         this.settingsButton.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
         this.headerBack.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
-        this.headerAction.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
+        this.headerAction.setVisibility(View.GONE); // синхронизация идёт сама
         this.audioCallButton.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.videoCallButton.setVisibility(this.peer == null ? View.GONE : View.VISIBLE);
         if (this.peer != null) {
