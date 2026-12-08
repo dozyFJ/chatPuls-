@@ -1485,7 +1485,7 @@ public final class MainActivity extends Activity {
     }
 
     private void renderCallFilters() {
-        boolean visible = this.page == 7 && this.peer == null;
+        boolean visible = false; // фильтры заменены разделами внутри списка
         this.callFilterStrip.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (visible) {
             int i = 0;
@@ -1510,23 +1510,76 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** Звонки: вместо вкладок-фильтров — разделы внутри списка (пропущенные, входящие, исходящие). */
     private void showCallHistory() {
         this.content.removeAllViews();
-        boolean empty = true;
+        List<CallHistory.Entry> missed = new ArrayList<>();
+        List<CallHistory.Entry> incoming = new ArrayList<>();
+        List<CallHistory.Entry> outgoing = new ArrayList<>();
         for (CallHistory.Entry entry : this.callHistory.entries(owner())) {
-            if (this.callFilter.matches(entry)) {
-                empty = false;
-                LinearLayout card = newCard();
-                card.addView(text(entry.peer(), 16, ink(), true));
-                String direction = entry.incoming() ? "Входящий" : "Исходящий";
-                String date = DateUtils.formatDateTime(this, entry.time(), 17);
-                TextView details = text(direction + " · " + entry.outcome().label + " · " + date, 13, muted(), false);
-                details.setPadding(0, dp(4.0f), 0, 0);
-                card.addView(details);
+            if (CallFilter.MISSED.matches(entry)) {
+                missed.add(entry);
+            } else if (entry.incoming()) {
+                incoming.add(entry);
+            } else {
+                outgoing.add(entry);
             }
         }
-        if (empty) {
-            newCard().addView(text(this.callFilter.empty, 15, muted(), false));
+        if (missed.isEmpty() && incoming.isEmpty() && outgoing.isEmpty()) {
+            emptyState(this.content, R.drawable.ic_audio_call, "Звонков пока нет.", null, null);
+            return;
+        }
+        addCallSection("Пропущенные", R.drawable.ic_call_decline, 0xFFE5484D, missed);
+        addCallSection("Входящие", R.drawable.ic_arrow_down, accent(), incoming);
+        addCallSection("Исходящие", R.drawable.ic_arrow_up, accent(), outgoing);
+    }
+
+    private void addCallSection(String title, int icon, int tint, List<CallHistory.Entry> entries) {
+        if (entries.isEmpty()) {
+            return;
+        }
+        TextView header = text(title + "  ·  " + entries.size(), 13, muted(), true);
+        header.setPadding(dp(4.0f), dp(10.0f), 0, dp(6.0f));
+        this.content.addView(header);
+        LinearLayout group = column();
+        group.setBackground(card());
+        group.setClipToOutline(true);
+        LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(-1, -2);
+        groupParams.bottomMargin = dp(12.0f);
+        this.content.addView(group, groupParams);
+        for (int i = 0; i < entries.size(); i++) {
+            CallHistory.Entry entry = entries.get(i);
+            if (i > 0) {
+                View line = new View(this);
+                line.setBackgroundColor(surfaceOutline());
+                LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, 1);
+                lineParams.setMarginStart(dp(62.0f));
+                group.addView(line, lineParams);
+            }
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12.0f), 0, dp(14.0f), 0);
+            FrameLayout badge = new FrameLayout(this);
+            GradientDrawable round = new GradientDrawable();
+            round.setShape(GradientDrawable.OVAL);
+            round.setColor(secondaryContainer());
+            badge.setBackground(round);
+            ImageView picture = new ImageView(this);
+            picture.setImageResource(icon);
+            picture.setImageTintList(ColorStateList.valueOf(tint));
+            badge.addView(picture, new FrameLayout.LayoutParams(dp(18.0f), dp(18.0f), Gravity.CENTER));
+            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(38.0f), dp(38.0f));
+            badgeParams.setMarginEnd(dp(12.0f));
+            row.addView(badge, badgeParams);
+            LinearLayout texts = column();
+            texts.addView(text(entry.peer(), 15, tint == accent() ? ink() : tint, true));
+            texts.addView(text(entry.outcome().label, 12, muted(), false));
+            row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
+            String when = DateUtils.isToday(entry.time())
+                    ? DateFormat.getTimeFormat(this).format(Long.valueOf(entry.time()))
+                    : DateFormat.getDateFormat(this).format(Long.valueOf(entry.time()));
+            row.addView(text(when, 12, muted(), false));
+            group.addView(row, new LinearLayout.LayoutParams(-1, dp(60.0f)));
         }
     }
 
