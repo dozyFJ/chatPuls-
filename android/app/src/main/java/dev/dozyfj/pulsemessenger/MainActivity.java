@@ -3645,7 +3645,7 @@ public final class MainActivity extends Activity {
             card.addView(body);
             if (mine) {
                 card.setOnLongClickListener(v -> {
-                    showDialog(new AlertDialog.Builder(this).setTitle("Удалить запись?").setNegativeButton("Отмена", null)
+                    showDialog(new SheetBuilder().setTitle("Удалить запись?").setNegativeButton("Отмена", null)
                             .setPositiveButton("Удалить", (dialog, which) -> {
                                 try {
                                     serverCall("/v1/posts/delete", new JSONObject().put("id", id), result -> render(), null);
@@ -3907,7 +3907,7 @@ public final class MainActivity extends Activity {
             body.setPadding(0, dp(10.0f), 0, 0);
             card.addView(body);
             card.setOnLongClickListener(v -> {
-                showDialog(new AlertDialog.Builder(this).setTitle("Удалить запись?").setNegativeButton("Отмена", null)
+                showDialog(new SheetBuilder().setTitle("Удалить запись?").setNegativeButton("Отмена", null)
                         .setPositiveButton("Удалить", (dialog, which) -> deleteWallPost(time)).create());
                 return true;
             });
@@ -4300,7 +4300,7 @@ public final class MainActivity extends Activity {
             thumb.setContentDescription("Фото " + (i + 1));
             thumb.setOnClickListener(v -> openImage(Uri.parse(photo), "Альбом"));
             thumb.setOnLongClickListener(v -> {
-                showDialog(new AlertDialog.Builder(this).setTitle("Убрать фото из альбома?").setMessage("Само фото в галерее останется.")
+                showDialog(new SheetBuilder().setTitle("Убрать фото из альбома?").setMessage("Само фото в галерее останется.")
                         .setNegativeButton("Отмена", null).setPositiveButton("Убрать", (dialog, which) -> {
                             List<String> current = albumPhotos();
                             current.remove(photo);
@@ -4629,7 +4629,7 @@ public final class MainActivity extends Activity {
         form.addView(name);
         form.addView(email);
         form.addView(phone);
-        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Профиль").setView(form)
+        final Sheet dialog = new SheetBuilder().setTitle("Профиль").setView(form)
                 .setNeutralButton("Фото профиля", (dialogInterface, which) -> pickProfilePhoto(key))
                 .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(-1).setOnClickListener(v -> {
@@ -5504,7 +5504,7 @@ public final class MainActivity extends Activity {
     private void confirmDeleteChat(final String name) {
         final String currentOwner = owner();
         final String currentUser = user();
-        showDialog(new AlertDialog.Builder(this).setTitle("Удалить чат?").setMessage("Переписка с " + name + " будет удалена с этого устройства.").setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).setPositiveButton("Удалить", (dialog, which) -> {
+        showDialog(new SheetBuilder().setTitle("Удалить чат?").setMessage("Переписка с " + name + " будет удалена с этого устройства.").setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).setPositiveButton("Удалить", (dialog, which) -> {
             this.store.deleteChat(currentOwner, currentUser, name);
             this.preferences.edit().remove("draft|" + currentOwner + "|" + name).remove(chatAvatarKey(name) + "photo").apply();
             refreshChats();
@@ -6138,7 +6138,7 @@ public final class MainActivity extends Activity {
         LinearLayout form = column();
         form.setPadding(dp(20.0f), dp(8.0f), dp(20.0f), 0);
         form.addView(input);
-        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle(cloud ? "LunaX Cloud" : "Локальный сервер").setView(form).setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).setPositiveButton("Подключиться", (DialogInterface.OnClickListener) null).create();
+        final Sheet dialog = new SheetBuilder().setTitle(cloud ? "LunaX Cloud" : "Локальный сервер").setView(form).setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).setPositiveButton("Подключиться", (DialogInterface.OnClickListener) null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(-1).setOnClickListener(v -> {
             try {
                 String address = PulseApi.normalizeUrl(input.getText().toString());
@@ -6275,7 +6275,7 @@ public final class MainActivity extends Activity {
                 + (address.isEmpty() ? "Запустите сервер, чтобы появился адрес." : address) + "\n\n" + key, 13, ink(), false);
         details.setTextIsSelectable(true);
         details.setPadding(dp(22.0f), dp(8.0f), dp(22.0f), 0);
-        showDialog(new AlertDialog.Builder(this).setTitle("Ключ администратора").setView(details)
+        showDialog(new SheetBuilder().setTitle("Ключ администратора").setView(details)
                 .setPositiveButton("Поделиться", (dialog, which) -> {
                     try {
                         startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, share), "Ключ LunaX Admin"));
@@ -6283,7 +6283,7 @@ public final class MainActivity extends Activity {
                         Toast.makeText(this, "Скопируйте ключ из окна", Toast.LENGTH_LONG).show();
                     }
                 })
-                .setNeutralButton("Новый ключ", (dialog, which) -> showDialog(new AlertDialog.Builder(this).setTitle("Сменить ключ?")
+                .setNeutralButton("Новый ключ", (dialog, which) -> showDialog(new SheetBuilder().setTitle("Сменить ключ?")
                         .setMessage("Старый ключ перестанет работать во всех копиях LunaX Admin.")
                         .setNegativeButton("Отмена", null)
                         .setPositiveButton("Сменить", (d, w) -> {
@@ -6336,11 +6336,135 @@ public final class MainActivity extends Activity {
         return v;
     }
 
-    private void showDialog(AlertDialog dialog) {
-        if (dialog.getWindow() != null) {
+    private void showDialog(Dialog dialog) {
+        if (!(dialog instanceof Sheet) && dialog.getWindow() != null) {
             dialog.getWindow().setWindowAnimations(R.style.PulseDialogAnimation);
         }
         dialog.show();
+    }
+
+    /** Окно в стиле приложения — нижний лист. Заменяет AlertDialog: тот же набор методов билдера. */
+    final class Sheet extends Dialog {
+        private final LinearLayout panel;
+        private final Button[] buttons = new Button[3]; // -1 позитивная, -2 отмена, -3 нейтральная
+
+        Sheet(LinearLayout panel) {
+            super(MainActivity.this);
+            this.panel = panel;
+            requestWindowFeature(1);
+        }
+
+        Button getButton(int which) {
+            return which == DialogInterface.BUTTON_POSITIVE ? this.buttons[0] : which == DialogInterface.BUTTON_NEGATIVE ? this.buttons[1] : this.buttons[2];
+        }
+
+        private boolean prepared;
+
+        @Override
+        public void show() {
+            if (this.prepared) {
+                super.show(); // второй вход — из showSheet
+                return;
+            }
+            this.prepared = true;
+            showSheet(this, this.panel);
+        }
+    }
+
+    final class SheetBuilder {
+        private CharSequence title;
+        private CharSequence message;
+        private View view;
+        private final CharSequence[] labels = new CharSequence[3];
+        private final DialogInterface.OnClickListener[] listeners = new DialogInterface.OnClickListener[3];
+
+        SheetBuilder setTitle(CharSequence title) {
+            this.title = title;
+            return this;
+        }
+
+        SheetBuilder setMessage(CharSequence message) {
+            this.message = message;
+            return this;
+        }
+
+        SheetBuilder setView(View view) {
+            this.view = view;
+            return this;
+        }
+
+        SheetBuilder setPositiveButton(CharSequence label, DialogInterface.OnClickListener listener) {
+            this.labels[0] = label;
+            this.listeners[0] = listener;
+            return this;
+        }
+
+        SheetBuilder setNegativeButton(CharSequence label, DialogInterface.OnClickListener listener) {
+            this.labels[1] = label;
+            this.listeners[1] = listener;
+            return this;
+        }
+
+        SheetBuilder setNeutralButton(CharSequence label, DialogInterface.OnClickListener listener) {
+            this.labels[2] = label;
+            this.listeners[2] = listener;
+            return this;
+        }
+
+        Sheet create() {
+            LinearLayout panel = column();
+            panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
+            final Sheet sheet = new Sheet(panel);
+            if (this.title != null) {
+                TextView heading = text(this.title.toString(), 20, ink(), true);
+                heading.setPadding(0, 0, 0, dp(8.0f));
+                panel.addView(heading);
+            }
+            if (this.message != null) {
+                TextView body = text(this.message.toString(), 15, muted(), false);
+                body.setPadding(0, 0, 0, dp(12.0f));
+                panel.addView(body);
+            }
+            if (this.view != null) {
+                if (this.view.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) this.view.getParent()).removeView(this.view);
+                }
+                this.view.setPadding(0, this.view.getPaddingTop(), 0, this.view.getPaddingBottom());
+                panel.addView(this.view, new LinearLayout.LayoutParams(-1, -2));
+            }
+            int[] order = {0, 2, 1}; // главная, затем дополнительная, затем отмена
+            int[] codes = {DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEGATIVE, DialogInterface.BUTTON_NEUTRAL};
+            for (int index : order) {
+                if (this.labels[index] == null) {
+                    continue;
+                }
+                String label = this.labels[index].toString();
+                boolean primary = index == 0;
+                boolean danger = primary && (label.startsWith("Удалить") || label.startsWith("Убрать") || label.startsWith("Сменить"));
+                Button button = button(label, primary);
+                if (danger) {
+                    button.setTextColor(0xFFFFFFFF);
+                    button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), surface(this_dark() ? 0xFFB3261E : 0xFFBA1A1A, 24, 0), null));
+                }
+                final DialogInterface.OnClickListener listener = this.listeners[index];
+                final int code = codes[index];
+                button.setOnClickListener(v -> {
+                    sheet.dismiss();
+                    if (listener != null) {
+                        listener.onClick(sheet, code);
+                    }
+                });
+                sheet.buttons[index] = button;
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+                params.topMargin = dp(8.0f);
+                panel.addView(button, params);
+            }
+            return sheet;
+        }
+    }
+
+    private boolean this_dark() {
+        return this.dark;
     }
 
     private void refreshUpdateControls() {
@@ -6381,7 +6505,7 @@ public final class MainActivity extends Activity {
         refreshUpdateControls();
         updateHeader();
         if (this.updates.takeOffer()) {
-            AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Обновление готово").setMessage("Версия " + this.updates.update().name() + " скачана и проверена. Подтвердите установку в Android, затем откройте приложение снова.").setNegativeButton("Позже", (DialogInterface.OnClickListener) null).setPositiveButton("Установить", (ignored, which) -> requestInstall()).create();
+            Sheet dialog = new SheetBuilder().setTitle("Обновление готово").setMessage("Версия " + this.updates.update().name() + " скачана и проверена. Подтвердите установку в Android, затем откройте приложение снова.").setNegativeButton("Позже", (DialogInterface.OnClickListener) null).setPositiveButton("Установить", (ignored, which) -> requestInstall()).create();
             showDialog(dialog);
         }
     }
@@ -6633,7 +6757,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showCallUnavailable(String label) {
-        showDialog(new AlertDialog.Builder(this).setTitle(label).setMessage("Звонки пока недоступны.").setPositiveButton("Закрыть", (DialogInterface.OnClickListener) null).create());
+        showDialog(new SheetBuilder().setTitle(label).setMessage("Звонки пока недоступны.").setPositiveButton("Закрыть", (DialogInterface.OnClickListener) null).create());
     }
 
     private String sectionTitle() {
