@@ -4715,20 +4715,11 @@ public final class MainActivity extends Activity {
         final Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(1);
         LinearLayout panel = column();
-        panel.setBackground(card());
-        panel.setPadding(dp(20.0f), dp(12.0f), dp(20.0f), dp(20.0f));
+        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
         panel.setFocusableInTouchMode(true);
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(text(this.page == 1 ? "Новый контакт" : "Новый чат", 20, ink(), true), new LinearLayout.LayoutParams(0, -2, 1.0f));
-        Button close = button("×", false);
-        close.setContentDescription("Закрыть");
-        close.setMinWidth(0);
-        close.setMinimumWidth(0);
-        close.setPadding(0, 0, 0, 0);
-        close.setOnClickListener(view -> dialog.dismiss());
-        header.addView(close, new LinearLayout.LayoutParams(dp(48.0f), dp(48.0f)));
-        panel.addView(header);
+        TextView sheetTitle = text(this.page == 1 ? "Новый контакт" : "Новый чат", 20, ink(), true);
+        sheetTitle.setPadding(0, 0, 0, dp(8.0f));
+        panel.addView(sheetTitle);
         if (this.page == 1) {
             Button phonebook = button("Телефонная книга", false);
             panel.addView(phonebook, new LinearLayout.LayoutParams(-1, -2));
@@ -4748,16 +4739,38 @@ public final class MainActivity extends Activity {
         openParams.topMargin = dp(8.0f);
         panel.addView(open, openParams);
         open.setOnClickListener(view -> MainActivity.this.openTypedChat(input, dialog, view));
+        panel.requestFocus();
+        showSheet(dialog, panel);
+    }
+
+    /** Нижний лист (bottom sheet): ручка сверху, скруглённые верхние углы, выезжает снизу. */
+    private void showSheet(Dialog dialog, LinearLayout panel) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(containerLow());
+        float r = dp(24.0f);
+        shape.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        panel.setBackground(shape);
+        View handle = new View(this);
+        handle.setBackground(surface(surfaceOutline(), 3, 0));
+        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(36.0f), dp(4.0f));
+        handleParams.gravity = Gravity.CENTER_HORIZONTAL;
+        handleParams.bottomMargin = dp(14.0f);
+        panel.addView(handle, 0, handleParams);
         dialog.setContentView(panel);
         dialog.setCanceledOnTouchOutside(true);
         Window window = dialog.getWindow();
-        window.setBackgroundDrawable(new ColorDrawable(0));
-        window.setGravity(contact ? 80 : 17);
-        window.setSoftInputMode(19);
-        panel.requestFocus();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(0));
+            window.setGravity(Gravity.BOTTOM);
+            window.setSoftInputMode(19); // adjustResize, клавиатура не перекрывает лист
+            window.setWindowAnimations(android.R.style.Animation_Translucent);
+        }
         dialog.show();
-        int width = contact ? -1 : Math.min(getResources().getDisplayMetrics().widthPixels - dp(32.0f), dp(420.0f));
-        window.setLayout(width, -2);
+        if (window != null) {
+            window.setLayout(-1, -2);
+        }
+        panel.setTranslationY(dp(400.0f));
+        panel.animate().translationY(0).setDuration(240L).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
 
     public void pickFromPhonebook(Dialog sheet, View v) {
