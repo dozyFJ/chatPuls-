@@ -1323,12 +1323,28 @@ public final class MainActivity extends Activity {
         this.compose.removeAllViews();
         String key = renderKey();
         if (!key.equals(this.lastRenderKey)) {
-            // Смена экрана: лёгкий fade + сдвиг снизу.
             this.lastRenderKey = key;
-            this.content.setAlpha(0.0f);
-            this.content.setTranslationY(dp(10.0f));
-            this.content.animate().alpha(1.0f).translationY(0.0f).setDuration(170L)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            int position = tabPosition();
+            int previous = this.lastTabPosition;
+            this.lastTabPosition = position;
+            this.content.animate().cancel();
+            if (position >= 0 && previous >= 0 && position != previous) {
+                // Смена вкладки или раздела — как листание рабочих столов: новая страница въезжает сбоку.
+                float width = Math.max(dp(200.0f), this.scroll.getWidth());
+                float from = (position > previous ? 1 : -1) * width * 0.35f;
+                this.content.setTranslationY(0.0f);
+                this.content.setTranslationX(from);
+                this.content.setAlpha(0.35f);
+                this.content.animate().translationX(0.0f).alpha(1.0f).setDuration(230L)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+            } else {
+                // Открыли чат, профиль и т.п. — лёгкий fade + сдвиг снизу.
+                this.content.setTranslationX(0.0f);
+                this.content.setAlpha(0.0f);
+                this.content.setTranslationY(dp(10.0f));
+                this.content.animate().alpha(1.0f).translationY(0.0f).setDuration(170L)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            }
         }
         this.list = null;
         this.messageInput = null;
@@ -1537,6 +1553,34 @@ public final class MainActivity extends Activity {
         view.setScaleY(from);
         view.animate().scaleX(1.0f).scaleY(1.0f).setDuration(260L)
                 .setInterpolator(new android.view.animation.OvershootInterpolator(2.5f)).start();
+    }
+
+    private int lastTabPosition = -1;
+
+    /** Порядковый номер «страницы» для направления анимации: раздел дока × 100 + вкладка внутри. -1 — не вкладка (чат, чужой профиль, папка). */
+    private int tabPosition() {
+        if (this.peer != null || this.openProfile != null || this.friendsOpen || this.openFolder != null || this.searchMode) {
+            return -1;
+        }
+        int current = currentNavServer();
+        int slot = -1;
+        for (int i = 0; i < DOCK.length; i++) {
+            if (DOCK[i] == current) {
+                slot = i;
+            }
+        }
+        if (slot < 0) {
+            return -1;
+        }
+        int tab = 0;
+        if (current == NAV_CHATS) {
+            tab = this.page == 1 ? 2 : this.chatFilter == 2 ? 1 : 0;
+        } else if (current == NAV_PROFILE) {
+            tab = this.feedSection == PROFILE_RECS ? 1 : 0;
+        } else if (current == NAV_COMMUNITIES) {
+            tab = this.communityCategory + 1;
+        }
+        return slot * 100 + tab;
     }
 
     private String renderKey() {
