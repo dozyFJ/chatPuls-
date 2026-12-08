@@ -187,6 +187,8 @@ public final class MainActivity extends Activity {
     private ImageView settingsButton;
     private TextView brandText;
     private FrameLayout headerAvatar;
+    private FrameLayout headerPeerAvatar;
+    private String profileReturnPeer; // из какого чата открыли профиль — туда же вернёт «Назад»
     // Нижний док: 5 разделов. Контакты и архив — в меню-бургере,
     // уведомления и настройки — в шапке.
     // «Клипы» скрыты (страница 5 осталась в коде, вернём, когда будет сервер для видео).
@@ -473,11 +475,30 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(state);
     }
 
+    /** Профиль собеседника из шапки чата; «Назад» вернёт в этот же чат. */
+    private void openPeerProfile() {
+        if (this.peer == null) {
+            return;
+        }
+        if (!onlineAccount()) {
+            Toast.makeText(this, "Профили видны, когда вы вошли на сервер", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String name = this.peer;
+        this.profileReturnPeer = name;
+        showUserProfile(name);
+    }
+
     @Override
     public void onBackPressed() {
         if (!this.feedOpen && this.peer == null && (this.openProfile != null || this.friendsOpen)) {
             this.openProfile = null;
             this.friendsOpen = false;
+            if (this.profileReturnPeer != null) {
+                this.peer = this.profileReturnPeer;
+                this.profileReturnPeer = null;
+                this.page = 0;
+            }
             render();
             return;
         }
@@ -729,18 +750,28 @@ public final class MainActivity extends Activity {
         headingRow.addView(this.pulseBrand, brandParams);
         this.settingsTabs = buildSettingsTabs(headingRow);
         buildClipsTabs(headingRow);
+        // В чате: аватар собеседника слева от имени; нажатие по аватару или имени — профиль собеседника.
+        this.headerPeerAvatar = new FrameLayout(this);
+        this.headerPeerAvatar.setClipToOutline(true);
+        this.headerPeerAvatar.setContentDescription("Профиль собеседника");
+        this.headerPeerAvatar.setOnClickListener(v -> openPeerProfile());
+        pop(this.headerPeerAvatar, 0.9f);
+        LinearLayout.LayoutParams peerAvatarParams = new LinearLayout.LayoutParams(dp(38.0f), dp(38.0f));
+        peerAvatarParams.setMarginStart(dp(2.0f));
+        headingRow.addView(this.headerPeerAvatar, peerAvatarParams);
         LinearLayout heading = column();
-        heading.setGravity(Gravity.CENTER_HORIZONTAL);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setOnClickListener(v -> openPeerProfile());
         LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
         headingParams.setMargins(dp(6.0f), 0, dp(6.0f), 0);
         headingRow.addView(heading, headingParams);
-        this.headerTitle = text("", 20, headerInk(), true);
-        this.headerTitle.setGravity(Gravity.CENTER);
+        this.headerTitle = text("", 18, headerInk(), true);
+        this.headerTitle.setGravity(Gravity.START);
         this.headerTitle.setSingleLine(true);
         this.headerTitle.setEllipsize(TextUtils.TruncateAt.END);
         heading.addView(this.headerTitle, new LinearLayout.LayoutParams(-1, -2));
         this.status = text("", 12, muted(), false);
-        this.status.setGravity(Gravity.CENTER);
+        this.status.setGravity(Gravity.START);
         heading.addView(this.status);
         this.searchButton = new ImageView(this);
         this.searchButton.setBackground(headerRipple());
@@ -1279,6 +1310,9 @@ public final class MainActivity extends Activity {
             this.openProfile = null;
             this.friendsOpen = false;
             this.openFolder = null;
+        }
+        if (this.openProfile == null && this.peer == null) {
+            this.profileReturnPeer = null;
         }
         if (this.searchMode && (this.peer != null || !isMainPage())) {
             this.searchMode = false;
@@ -3498,7 +3532,12 @@ public final class MainActivity extends Activity {
     private void renderUserProfile() {
         final String name = this.openProfile;
         this.content.removeAllViews();
-        TextView back = text("‹  Назад", 15, accent(), true);
+        TextView back = text(this.profileReturnPeer != null ? "К чату" : "Назад", 15, accent(), true);
+        Drawable backIcon = getDrawable(R.drawable.ic_back).mutate();
+        backIcon.setTint(accent());
+        backIcon.setBounds(0, 0, dp(18.0f), dp(18.0f));
+        back.setCompoundDrawablesRelative(backIcon, null, null, null);
+        back.setCompoundDrawablePadding(dp(4.0f));
         back.setPadding(dp(4.0f), dp(8.0f), dp(8.0f), dp(8.0f));
         back.setOnClickListener(v -> onBackPressed());
         this.content.addView(back);
@@ -6803,6 +6842,13 @@ public final class MainActivity extends Activity {
             this.brandText.setText(sectionTitle()); // вместо лого — название раздела
         }
         this.headerTitle.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
+        this.headerPeerAvatar.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
+        if (this.peer != null) {
+            FrameLayout peerPhoto = chatAvatar(this.peer);
+            this.headerPeerAvatar.removeAllViews();
+            this.headerPeerAvatar.addView(peerPhoto, new FrameLayout.LayoutParams(-1, -1));
+            applyPeerProfile(this.peer, new ImageView(this), peerPhoto);
+        }
         this.status.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.notificationsButton.setVisibility(View.GONE); // уведомления — в бургере
         this.searchButton.setVisibility(View.GONE); // поиск — плашкой в чатах
