@@ -3677,6 +3677,43 @@ public final class MainActivity extends Activity {
     }
 
     /** Счётчики друзей в шапке своего профиля. */
+    /** Друзья · Подписчики · Подписки — отдельными плашками под баннером профиля. */
+    private void addSocialPills(LinearLayout parent) {
+        if (!onlineAccount()) {
+            return;
+        }
+        LinearLayout row = new LinearLayout(this);
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.bottomMargin = dp(12.0f);
+        parent.addView(row, rowParams);
+        String[] labels = {"Друзья", "Подписчики", "Подписки"};
+        String[] keys = {"friends", "followers", "following"};
+        final TextView[] values = new TextView[3];
+        for (int i = 0; i < 3; i++) {
+            LinearLayout pill = column();
+            pill.setGravity(Gravity.CENTER);
+            pill.setPadding(0, dp(10.0f), 0, dp(10.0f));
+            pill.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), card(), null));
+            pill.setFocusable(true);
+            pill.setContentDescription(labels[i]);
+            pill.setOnClickListener(v -> openFriends());
+            pop(pill, 0.95f);
+            values[i] = text("…", 18, ink(), true);
+            pill.addView(values[i]);
+            pill.addView(text(labels[i], 12, muted(), false));
+            LinearLayout.LayoutParams pillParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
+            if (i > 0) {
+                pillParams.setMarginStart(dp(8.0f));
+            }
+            row.addView(pill, pillParams);
+        }
+        serverCall("/v1/friends", null, result -> {
+            for (int i = 0; i < 3; i++) {
+                values[i].setText(String.valueOf(result.optInt(keys[i])));
+            }
+        }, null);
+    }
+
     private void addSocialCounters(LinearLayout fields) {
         if (!onlineAccount()) {
             return;
@@ -4042,7 +4079,22 @@ public final class MainActivity extends Activity {
             return true;
         });
         details.addView(story, new LinearLayout.LayoutParams(dp(76.0f), dp(76.0f)));
-        details.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1.0f));
+        // Имя и chatId — справа от круга с фото.
+        LinearLayout names = column();
+        names.setGravity(Gravity.CENTER_VERTICAL);
+        names.setPadding(dp(12.0f), 0, dp(8.0f), 0);
+        String shownName = this.preferences.getString(key + "name", "");
+        TextView nameView = text(shownName.isEmpty() ? (user().isEmpty() ? "Мой профиль" : user()) : shownName, 18, ink(), true);
+        nameView.setSingleLine(true);
+        nameView.setEllipsize(TextUtils.TruncateAt.END);
+        names.addView(nameView);
+        if (onlineAccount()) {
+            TextView idView = text("@" + user(), 14, muted(), false);
+            idView.setSingleLine(true);
+            idView.setEllipsize(TextUtils.TruncateAt.END);
+            names.addView(idView);
+        }
+        details.addView(names, new LinearLayout.LayoutParams(0, -2, 1.0f));
         ImageView edit = new ImageView(this);
         edit.setImageResource(R.drawable.ic_profile_edit);
         edit.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
@@ -4058,13 +4110,7 @@ public final class MainActivity extends Activity {
         LinearLayout fields = column();
         fields.setPadding(dp(16.0f), dp(10.0f), dp(16.0f), dp(14.0f));
         card.addView(fields, new LinearLayout.LayoutParams(-1, -2));
-        String name = this.preferences.getString(key + "name", "");
-        if (!name.isEmpty()) {
-            fields.addView(text(name, 20, ink(), true));
-        }
-        if (onlineAccount()) {
-            addProfileField(fields, "chatId", "@" + user());
-        } else {
+        if (!onlineAccount()) {
             TextView login = text("Войти в аккаунт", 14, onAccent(), true);
             login.setGravity(Gravity.CENTER);
             login.setPadding(dp(18.0f), 0, dp(18.0f), 0);
@@ -4082,7 +4128,10 @@ public final class MainActivity extends Activity {
         if (!email.isEmpty()) {
             addProfileField(fields, "Почта", email);
         }
-        addSocialCounters(fields);
+        if (fields.getChildCount() == 0) {
+            fields.setPadding(0, 0, 0, dp(14.0f));
+        }
+        addSocialPills(parent);
         if (false && showSections) {
             // Вкладки профиля теперь в Pill Tab Bar внизу правой части.
             LinearLayout tabs = new LinearLayout(this);
