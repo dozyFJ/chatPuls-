@@ -4022,8 +4022,31 @@ public final class MainActivity extends Activity {
         newCard().addView(text(this.sectionArchive ? archiveEmpty : empty, 15, muted(), false));
     }
 
+    // Плашка поиска над чатами, как в Telegram: нажатие открывает поиск по всему приложению.
+    private void addChatSearchPill() {
+        LinearLayout pill = new LinearLayout(this);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(14.0f), 0, dp(14.0f), 0);
+        pill.setBackground(surface(containerHigh(), 22, 0));
+        pill.setContentDescription("Поиск");
+        pill.setFocusable(true);
+        pill.setOnClickListener(v -> openSearch());
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.drawable.ic_search);
+        icon.setImageTintList(ColorStateList.valueOf(muted()));
+        icon.setImportantForAccessibility(2);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(20.0f), dp(20.0f));
+        iconParams.setMarginEnd(dp(10.0f));
+        pill.addView(icon, iconParams);
+        pill.addView(text("Поиск", 15, muted(), false));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(44.0f));
+        params.bottomMargin = dp(10.0f);
+        this.content.addView(pill, params);
+    }
+
     private void showChats() {
         if (this.page == 0) {
+            addChatSearchPill();
             final boolean archived = this.chatFilter == 2;
             addArchiveRow(archived, "К чатам", () -> selectHeaderFilter(archived ? 0 : 2));
         }
