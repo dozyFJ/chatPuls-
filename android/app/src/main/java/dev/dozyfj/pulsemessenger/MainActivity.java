@@ -2286,6 +2286,10 @@ public final class MainActivity extends Activity {
         this.channelRow.removeAllViews();
         final int[] count = {0};
         final TextView[] activeTab = {null};
+        // В профиле вкладки — пилюлями (заливка), в остальных разделах — с полоской под текстом.
+        final boolean pills = current == NAV_PROFILE;
+        this.channelStrip.setBackground(pills ? null : tabDivider());
+        this.channelStrip.setPadding(dp(pills ? 14.0f : 6.0f), dp(pills ? 10.0f : 2.0f), dp(pills ? 14.0f : 6.0f), dp(pills ? 4.0f : 0.0f));
         buildChannels(current, new ChannelSink() {
             @Override
             public void group(String label) {
@@ -2295,13 +2299,29 @@ public final class MainActivity extends Activity {
             public void channel(String glyph, String label, NavCheck active, Runnable open) {
                 boolean on = active.active();
                 TextView chip = tabLabel(label, on);
+                if (pills) {
+                    int color = on ? onAccent() : ink();
+                    chip.setTextColor(color);
+                    for (Drawable d : chip.getCompoundDrawablesRelative()) {
+                        if (d != null) {
+                            d.setTint(color);
+                        }
+                    }
+                    chip.setPadding(dp(16.0f), 0, dp(16.0f), 0);
+                    chip.setBackground(on ? accentPill(20) : surface(secondaryContainer(), 20, 0));
+                }
                 chip.setFocusable(true);
                 chip.setSelected(on);
                 chip.setOnClickListener(v -> {
-                    MainActivity.this.channelTabs.moveTo(chip, true);
+                    if (!pills) {
+                        MainActivity.this.channelTabs.moveTo(chip, true);
+                    }
                     open.run();
                 });
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(44.0f));
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(pills ? 40.0f : 44.0f));
+                if (pills && MainActivity.this.channelRow.getChildCount() > 0) {
+                    params.setMarginStart(dp(8.0f));
+                }
                 MainActivity.this.channelRow.addView(chip, params);
                 if (on) {
                     activeTab[0] = chip;
@@ -2310,7 +2330,7 @@ public final class MainActivity extends Activity {
             }
         });
         this.channelStrip.setVisibility(count[0] > 1 ? View.VISIBLE : View.GONE);
-        if (activeTab[0] != null) {
+        if (activeTab[0] != null && !pills) {
             final TextView target = activeTab[0];
             this.channelRow.post(() -> {
                 this.channelTabs.moveTo(target, false);
