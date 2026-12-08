@@ -185,7 +185,7 @@ public final class MainActivity extends Activity {
     private boolean pullingRefresh;
     private View pulseBrand;
     private ImageView settingsButton;
-    // Нижний док: 5 разделов. Контакты и каналы — пилюли внутри «Чатов»,
+    // Нижний док: 5 разделов. Контакты и архив — в меню-бургере,
     // уведомления и настройки — в шапке.
     private static final int[] DOCK = {1 /* Чаты */, 3 /* Звонки */, 5 /* Сообщества */, 6 /* Клипы */, 0 /* Профиль */};
     private TextView headerMenuButton;
@@ -226,7 +226,7 @@ public final class MainActivity extends Activity {
     private boolean waitingForRefresh;
     private boolean watchDrawerSwipe;
     private boolean watchTabSwipe;
-    private static final int[] ALL_CHATS_ORDER = {5, 0, 2, 3, 4, 6};
+    private static final int[] ALL_CHATS_ORDER = {5, 0, 3, 4, 6};
     private static final String[] ALL_CHATS_LABELS = {"Чаты", "Группы", "Каналы", "Сообщества", "Контакты", "Фид", "Звонки"};
     private static final String[] PROFILE_SECTIONS = {"Стена", "Фото", "Чаты", "Реки"};
     private static final int PROFILE_FEED = 0;
@@ -347,6 +347,9 @@ public final class MainActivity extends Activity {
                 this.chatFilter = 0;
             }
             this.allChatsTab = bundle.getInt("allChatsTab", bundle.getBoolean("groupsSelected") ? 1 : 0);
+            if (this.allChatsTab == 2) {
+                this.allChatsTab = 0; // каналов больше нет — только сообщества
+            }
             if (this.page == 0 && this.allChatsTab == 3 && this.chatFilter == 0) {
                 this.page = 4;
             }
@@ -1199,7 +1202,6 @@ public final class MainActivity extends Activity {
     private void showHeaderMenu(View anchor) {
         PopupMenu menu = new PopupMenu(this, anchor);
         addHeaderMenuItem(menu, "Настройки", () -> openPage(2));
-        addHeaderMenuItem(menu, "Каналы", () -> selectAllChatsTab(2));
         addHeaderMenuItem(menu, "Сообщества", () -> selectAllChatsTab(3));
         addHeaderMenuItem(menu, "Клипы", () -> openPage(5));
         menu.show();
@@ -1367,7 +1369,7 @@ public final class MainActivity extends Activity {
 
     private void selectAllChatsTab(int tab) {
         int i;
-        if (tab < 0 || tab >= ALL_CHATS_LABELS.length || tab == 1) {
+        if (tab < 0 || tab >= ALL_CHATS_LABELS.length || tab == 1 || tab == 2) { // групп и каналов нет — есть сообщества
             return;
         }
         if (isMainSectionOpen() && tab == activeChatsTab()) {
@@ -1999,7 +2001,7 @@ public final class MainActivity extends Activity {
             case 7:
                 return NAV_CALLS;
             default:
-                return this.allChatsTab == 3 ? NAV_COMMUNITIES : this.allChatsTab == 2 ? NAV_PROFILE : NAV_CHATS;
+                return this.allChatsTab == 3 ? NAV_COMMUNITIES : NAV_CHATS;
         }
     }
 
@@ -2015,6 +2017,9 @@ public final class MainActivity extends Activity {
         railScroll.addView(rail, new FrameLayout.LayoutParams(-1, -2));
         this.navigator.addView(railScroll, new LinearLayout.LayoutParams(dp(76.0f), -1));
         for (int i = 0; i < NAV_TITLES.length; i++) {
+            if (i == NAV_CHANNELS) {
+                continue; // каналов нет
+            }
             final int server = i;
             boolean selected = server == this.navServer;
             FrameLayout item = new FrameLayout(this);
@@ -2090,7 +2095,7 @@ public final class MainActivity extends Activity {
                 sink.group("Моя страница");
                 sink.channel("#", "Лента", () -> this.page == 6 && this.feedSection == PROFILE_FEED && !this.friendsOpen, () -> selectProfileTab(PROFILE_FEED));
                 sink.channel("☆", "Рекомендации", () -> this.page == 6 && this.feedSection == PROFILE_RECS && !this.friendsOpen, () -> selectProfileTab(PROFILE_RECS));
-                // «Друзья» — счётчик на карточке профиля, «Каналы» — блок в «Рекомендациях».
+                // «Друзья» — счётчик на карточке профиля. Каналов нет — только сообщества.
                 break;
             case NAV_CHATS:
                 sink.group("Личные сообщения");
@@ -2605,7 +2610,6 @@ public final class MainActivity extends Activity {
         } else if (this.feedSection == PROFILE_RECS) {
             // Кружки историй, как в Instagram, — в «Рекомендациях», а не в ленте.
             showStories(this.content);
-            showChannelsShortcut();
             showRecommendations();
         } else {
             showMyWall(this.content, true);
@@ -3568,39 +3572,6 @@ public final class MainActivity extends Activity {
     }
 
     /** «Рекомендации»: люди — сначала те, кто на вас подписан, и с кем уже есть пульс. */
-    /** Блок «Каналы» внутри «Рекомендаций». */
-    private void showChannelsShortcut() {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14.0f), 0, dp(10.0f), 0);
-        row.setFocusable(true);
-        row.setContentDescription("Каналы");
-        row.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), card(), null));
-        FrameLayout badge = new FrameLayout(this);
-        badge.setBackground(surface(secondaryContainer(), 14, 0));
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(R.drawable.ic_feed_channels);
-        icon.setImageTintList(ColorStateList.valueOf(accent()));
-        badge.addView(icon, new FrameLayout.LayoutParams(dp(22.0f), dp(22.0f), Gravity.CENTER));
-        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(42.0f), dp(42.0f));
-        badgeParams.setMarginEnd(dp(12.0f));
-        row.addView(badge, badgeParams);
-        LinearLayout texts = column();
-        texts.addView(text("Каналы", 15, ink(), true));
-        texts.addView(text("Подписки и новые каналы", 12, muted(), false));
-        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        ImageView more = new ImageView(this);
-        more.setImageResource(R.drawable.ic_back);
-        more.setRotation(180.0f);
-        more.setImageTintList(ColorStateList.valueOf(muted()));
-        row.addView(more, new LinearLayout.LayoutParams(dp(18.0f), dp(18.0f)));
-        row.setOnClickListener(v -> selectAllChatsTab(2));
-        pop(row, 0.97f);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(64.0f));
-        params.bottomMargin = dp(12.0f);
-        this.content.addView(row, params);
-    }
-
     private void showRecommendations() {
         final LinearLayout list = column();
         this.content.addView(list, new LinearLayout.LayoutParams(-1, -2));
