@@ -998,7 +998,8 @@ public final class MainActivity extends Activity {
                 boolean onClipsHeaderTabs = containsTouch(this.clipsTabs, event);
                 boolean onHeaderTabs = onSettingsHeaderTabs || onClipsHeaderTabs;
                 this.tabSwipeDistance = dp(onHeaderTabs ? 24.0f : 40.0f);
-                this.mainBodySwipe = isMainPage() && containsTouch(this.scroll, event);
+                // Свайп по горизонтальной ленте (вкладки сообществ, галерея, кружки) листает её саму, а не страницы.
+                this.mainBodySwipe = isMainPage() && containsTouch(this.scroll, event) && !touchesHorizontalScroller(this.content, event);
                 if (this.feedOpen) {
                     this.watchDrawerSwipe = containsTouch(this.feedHeader, event);
                 } else {
@@ -1563,6 +1564,24 @@ public final class MainActivity extends Activity {
         this.content.setAlpha(1.0f);
     };
 
+    private boolean touchesHorizontalScroller(View view, MotionEvent event) {
+        if (view == null || view.getVisibility() != View.VISIBLE || !containsTouch(view, event)) {
+            return false;
+        }
+        if (view instanceof HorizontalScrollView && (view.canScrollHorizontally(1) || view.canScrollHorizontally(-1))) {
+            return true;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (touchesHorizontalScroller(group.getChildAt(i), event)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Порядковый номер «страницы» для направления анимации: раздел дока × 100 + вкладка внутри. -1 — не вкладка (чат, чужой профиль, папка). */
     private int tabPosition() {
         if (this.peer != null || this.openProfile != null || this.friendsOpen || this.openFolder != null || this.searchMode) {
@@ -1829,17 +1848,8 @@ public final class MainActivity extends Activity {
                 return;
             }
         }
-        int slot = -1;
-        for (int i = 0; i < DOCK.length; i++) {
-            if (DOCK[i] == current) {
-                slot = i;
-                break;
-            }
-        }
-        int target = slot + direction;
-        if (slot >= 0 && target >= 0 && target < DOCK.length) {
-            openNavServer(DOCK[target]);
-        }
+        // На краю вкладок дальше не листаем: разделы дока переключаются только нажатием на док
+        // (иначе вместе с внутренними страницами «уезжали» и основные).
     }
 
     private void selectHeaderFilter(int filter) {
