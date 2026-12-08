@@ -1,4 +1,5 @@
 <resources>
-    <color name="pulse_accent_dark">#dce5ee</color>
-    <color name="pulse_accent_light">#35424f</color>
+    <!-- Material 3, сине-пурпурный акцент (primary) -->
+    <color name="pulse_accent_light">#4F46E5</color>
+    <color name="pulse_accent_dark">#C4C0FF</color>
 </resources>

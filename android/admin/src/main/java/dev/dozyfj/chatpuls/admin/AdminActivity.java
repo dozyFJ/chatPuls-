@@ -238,23 +238,28 @@ public final class AdminActivity extends Activity {
     }
 
     private int ink() {
-        return this.dark ? 0xFFF1F2F4 : 0xFF1F2328;
+        return this.dark ? 0xFFE5E1EC : 0xFF1B1B23;
     }
 
     private int muted() {
-        return this.dark ? 0xFFA3A8B0 : 0xFF5F6670;
+        return this.dark ? 0xFFC8C5D3 : 0xFF474652;
     }
 
     private int surface() {
-        return this.dark ? 0xFF22252A : 0xFFFFFFFF;
+        return this.dark ? 0xFF1F1F26 : 0xFFF0ECF6;
     }
 
     private int outline() {
-        return this.dark ? 0xFF33373D : 0xFFE1E4E8;
+        return this.dark ? 0xFF47464F : 0xFFC8C5D3;
     }
 
     private int accent() {
-        return this.dark ? 0xFFFB923C : 0xFFC2410C;
+        return this.dark ? 0xFFC4C0FF : 0xFF4F46E5;
+    }
+
+    /** Текст на акцентной заливке: в тёмной теме акцент светлый, поэтому текст тёмный. */
+    private int onAccent() {
+        return this.dark ? 0xFF23208F : 0xFFFFFFFF;
     }
 
     private static final int DANGER = 0xFFDC2626;
@@ -287,7 +292,7 @@ public final class AdminActivity extends Activity {
         button.setTextSize(14);
         button.setMinHeight(dp(44.0f));
         button.setMinimumHeight(dp(44.0f));
-        button.setTextColor(filled ? 0xFFFFFFFF : color);
+        button.setTextColor(filled ? (color == accent() ? onAccent() : 0xFFFFFFFF) : color);
         button.setBackground(filled ? box(color, 0, 12) : box(0, color, 12));
         button.setStateListAnimator(null);
         return button;
@@ -543,7 +548,7 @@ public final class AdminActivity extends Activity {
         for (int i = 0; i < TABS.length; i++) {
             final int index = i;
             boolean selected = i == this.tab;
-            TextView choice = text(TABS[i], 14, selected ? 0xFFFFFFFF : ink(), true);
+            TextView choice = text(TABS[i], 14, selected ? onAccent() : ink(), true);
             choice.setGravity(Gravity.CENTER);
             choice.setPadding(dp(14.0f), 0, dp(14.0f), 0);
             choice.setBackground(selected ? box(accent(), 0, 20) : box(0, outline(), 20));

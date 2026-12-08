@@ -1,8 +1,8 @@
 <resources>
     <style name="AdminTheme" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:colorAccent">#FB923C</item>
-        <item name="android:statusBarColor">#16181B</item>
-        <item name="android:navigationBarColor">#16181B</item>
+        <item name="android:colorAccent">#C4C0FF</item>
+        <item name="android:statusBarColor">#131318</item>
+        <item name="android:navigationBarColor">#131318</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowBackground">@color/admin_background</item>
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>

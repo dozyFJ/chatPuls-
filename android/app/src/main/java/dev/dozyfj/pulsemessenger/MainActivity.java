@@ -515,16 +515,48 @@ public final class MainActivity extends Activity {
         return Math.round(getResources().getDisplayMetrics().density * value);
     }
 
+    // ---- Палитра Material 3: сине-пурпурный акцент, сплошные тональные поверхности (без стекла) ----
+
     public int ink() {
-        return this.dark ? 0xFFF1F3F5 : 0xFF222A32;
+        return this.dark ? 0xFFE5E1EC : 0xFF1B1B23;
     }
 
+    /** primary: сине-пурпурный. */
     private int accent() {
         return getColor(this.dark ? R.color.pulse_accent_dark : R.color.pulse_accent_light);
     }
 
     private int onAccent() {
-        return this.dark ? 0xFF1A1B1D : -1;
+        return this.dark ? 0xFF23208F : 0xFFFFFFFF;
+    }
+
+    private int primaryContainer() {
+        return this.dark ? 0xFF3C3AA6 : 0xFFE2DFFF;
+    }
+
+    private int onPrimaryContainer() {
+        return this.dark ? 0xFFE2DFFF : 0xFF110C6E;
+    }
+
+    private int secondaryContainer() {
+        return this.dark ? 0xFF464559 : 0xFFE3E0F9;
+    }
+
+    /** Фон экрана (surface). */
+    private int surfaceColor() {
+        return this.dark ? 0xFF131318 : 0xFFFCF8FF;
+    }
+
+    private int containerLow() {
+        return this.dark ? 0xFF1B1B21 : 0xFFF6F2FC;
+    }
+
+    private int container() {
+        return this.dark ? 0xFF1F1F26 : 0xFFF0ECF6;
+    }
+
+    private int containerHigh() {
+        return this.dark ? 0xFF2A2930 : 0xFFEAE7F1;
     }
 
     private GradientDrawable surface(int fill, int radius, int outline) {
@@ -550,7 +582,7 @@ public final class MainActivity extends Activity {
     }
 
     private int muted() {
-        return this.dark ? 0xFFBFC5CC : 0xFF4F5B68;
+        return this.dark ? 0xFFC8C5D3 : 0xFF474652;
     }
 
     private int headerInk() {
@@ -565,27 +597,24 @@ public final class MainActivity extends Activity {
     }
 
     private Drawable headerSurface() {
-        return barSurface(this.dark ? 0xA022262B : 0xA0F1F5F9, 80);
+        return barSurface(surfaceColor(), 80);
     }
 
+    /** outlineVariant: тонкие разделители и контуры. */
     private int surfaceOutline() {
-        return this.dark ? 0xFF555F69 : 0x826C7A89;
+        return this.dark ? 0xFF47464F : 0xFFC8C5D3;
     }
 
     private GradientDrawable card() {
-        return glass(14);
+        return glass(16);
     }
 
     /**
-     * Стекло (glassmorphism): полупрозрачная заливка с лёгким градиентом сверху вниз и светлой
-     * «бликовой» обводкой. Сквозь него виден цветной фон с узором.
+     * Карточка Material 3 (filled card): сплошная тональная заливка без обводки и прозрачности.
+     * Имя осталось от прежнего «стеклянного» стиля, чтобы не трогать все места вызова.
      */
     private GradientDrawable glass(int radius) {
-        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, this.dark
-                ? new int[]{0x80404750, 0x60272C32} : new int[]{0xA6FCFDFF, 0x66EFF4F9});
-        shape.setCornerRadius(dp(radius));
-        shape.setStroke(dp(1.0f), this.dark ? 0x48AAB7C4 : 0xB3FFFFFF);
-        return shape;
+        return surface(containerHigh(), radius, 0);
     }
 
     private LinearLayout column() {
@@ -613,7 +642,7 @@ public final class MainActivity extends Activity {
         b.setMinHeight(dp(48.0f));
         b.setTextColor(primary ? onAccent() : ink());
         // Кнопки — полностью круглые «пилюли».
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x33FFFFFF : 0x26303030), primary ? accentPill(24) : glass(24), null));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x33FFFFFF : 0x26303030), primary ? accentPill(24) : surface(secondaryContainer(), 24, 0), null));
         return b;
     }
 
@@ -631,9 +660,8 @@ public final class MainActivity extends Activity {
 
     private void buildShell() {
         LinearLayout column = column();
-        int background = this.dark ? 0xFF1A1E23 : 0xFFD9E1E9;
-        // Серый фон с узором из иконок (чаты, трубки, контакты), как в Telegram.
-        column.setBackground(new DoodleBackground(this, background, this.dark ? 0x1CFFFFFF : 0x24404855));
+        // Сплошной фон Material 3 (surface).
+        column.setBackgroundColor(surfaceColor());
         FrameLayout frameLayout = new FrameLayout(this);
         frameLayout.addView(column, new FrameLayout.LayoutParams(-1, -1));
         setContentView(frameLayout);
@@ -656,7 +684,7 @@ public final class MainActivity extends Activity {
                 return super.performAccessibilityAction(host, action, arguments);
             }
         });
-        applySystemBarColors(background);
+        applySystemBarColors(surfaceColor());
         LinearLayout column2 = column();
         this.headerBar = column2;
         column2.setBackground(headerSurface());
@@ -695,7 +723,7 @@ public final class MainActivity extends Activity {
         this.status.setGravity(Gravity.CENTER);
         heading.addView(this.status);
         this.searchButton = new ImageView(this);
-        GradientDrawable searchBackground = surface(this.dark ? 0x732D2F32 : 0x80FFFFFF, 24, this.dark ? 0x55FFFFFF : 0x55798089);
+        GradientDrawable searchBackground = surface(containerHigh(), 24, 0);
         searchBackground.setShape(GradientDrawable.OVAL);
         this.searchButton.setBackground(searchBackground);
         this.searchButton.setPadding(dp(11.0f), dp(11.0f), dp(11.0f), dp(11.0f));
@@ -709,7 +737,7 @@ public final class MainActivity extends Activity {
         searchParams.setMarginStart(dp(6.0f));
         headingRow.addView(this.searchButton, searchParams);
         this.notificationsButton = new ImageView(this);
-        GradientDrawable notificationBackground = surface(this.dark ? 0x732D2F32 : 0x80FFFFFF, 24, this.dark ? 0x55FFFFFF : 0x55798089);
+        GradientDrawable notificationBackground = surface(containerHigh(), 24, 0);
         notificationBackground.setShape(1);
         this.notificationsButton.setBackground(notificationBackground);
         this.notificationsButton.setPadding(dp(11.0f), dp(11.0f), dp(11.0f), dp(11.0f));
@@ -729,7 +757,7 @@ public final class MainActivity extends Activity {
         this.audioCallButton.setPadding(dp(7.0f), 0, dp(7.0f), 0);
         this.audioCallButton.setCompoundDrawablePadding(dp(4.0f));
         this.audioCallButton.setCompoundDrawablesRelative(handset, null, null, null);
-        this.audioCallButton.setBackground(surface(this.dark ? 0x732D2F32 : 0x80FFFFFF, 18, surfaceOutline()));
+        this.audioCallButton.setBackground(surface(containerHigh(), 18, 0));
         this.audioCallButton.setContentDescription("Аудиозвонок");
         this.audioCallButton.setFocusable(true);
         this.audioCallButton.setOnClickListener(v -> {
@@ -749,7 +777,7 @@ public final class MainActivity extends Activity {
         column.addView(mainRow, new LinearLayout.LayoutParams(-1, 0, 1.0f));
         this.sideRailScroll = new ScrollView(this);
         this.sideRailScroll.setVerticalScrollBarEnabled(false);
-        this.sideRailScroll.setBackgroundColor(this.dark ? 0x59000000 : 0x26000000);
+        this.sideRailScroll.setBackgroundColor(containerLow());
         this.sideRail = column();
         this.sideRail.setGravity(Gravity.CENTER_HORIZONTAL);
         this.sideRail.setPadding(0, dp(10.0f), 0, dp(10.0f));
@@ -780,10 +808,10 @@ public final class MainActivity extends Activity {
         this.rightNav = new LinearLayout(this);
         this.rightNav.setGravity(Gravity.CENTER_VERTICAL);
         this.rightNav.setPadding(dp(10.0f), dp(6.0f), dp(10.0f), dp(6.0f));
-        this.rightNav.setBackground(barSurface(this.dark ? 0xA022262B : 0xA0F1F5F9, Gravity.TOP));
+        this.rightNav.setBackground(barSurface(container(), Gravity.TOP));
         // Пилюли подразделов — внизу правой части (вместо дубля разделов из колонки слева).
         this.channelStrip.setPadding(dp(10.0f), dp(8.0f), dp(10.0f), dp(8.0f));
-        this.channelStrip.setBackground(barSurface(this.dark ? 0xA022262B : 0xA0F1F5F9, Gravity.TOP));
+        this.channelStrip.setBackground(barSurface(container(), Gravity.TOP));
         rightColumn.addView(this.channelStrip, new LinearLayout.LayoutParams(-1, -2));
         this.rightNav.setVisibility(View.GONE);
         this.scroll = new ScrollView(this);
@@ -856,7 +884,7 @@ public final class MainActivity extends Activity {
         column.addView(this.compose, new LinearLayout.LayoutParams(-1, -2));
         this.mainDock = new LinearLayout(this);
         this.mainDock.setPadding(dp(8.0f), dp(4.0f), dp(8.0f), dp(4.0f));
-        this.mainDock.setBackground(barSurface(this.dark ? 0xA022262B : 0xA0F1F5F9, Gravity.TOP));
+        this.mainDock.setBackground(barSurface(container(), Gravity.TOP));
         this.profileShortcut = new FrameLayout(this);
         this.profileShortcut.setContentDescription("Профиль");
         this.profileShortcut.setTooltipText("Профиль");
@@ -868,7 +896,7 @@ public final class MainActivity extends Activity {
         addDockTab("Звонки", () -> selectAllChatsTab(6));
         this.mainDock.setVisibility(View.GONE);
         column.addView(this.mainDock, new LinearLayout.LayoutParams(-1, -2));
-        buildFeedDrawer(frameLayout, background);
+        buildFeedDrawer(frameLayout, surfaceColor());
     }
 
     private Button floatingButton(String label, String description) {
@@ -1334,7 +1362,7 @@ public final class MainActivity extends Activity {
         LinearLayout badge = new LinearLayout(this);
         badge.setGravity(Gravity.CENTER);
         badge.setPadding(dp(7.0f), 0, dp(7.0f), 0);
-        badge.setBackground(surface(this.dark ? 0x732A2C2F : 0x80FFFFFF, 17, surfaceOutline()));
+        badge.setBackground(surface(containerHigh(), 17, 0));
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_pulse_mark);
         icon.setImageTintList(ColorStateList.valueOf(headerInk()));
@@ -1796,7 +1824,7 @@ public final class MainActivity extends Activity {
         // Левая колонка: круглые иконки разделов, у выбранного — акцентная полоска слева, как в Discord.
         ScrollView railScroll = new ScrollView(this);
         railScroll.setVerticalScrollBarEnabled(false);
-        railScroll.setBackgroundColor(this.dark ? 0x40000000 : 0x1A000000);
+        railScroll.setBackgroundColor(containerLow());
         LinearLayout rail = column();
         rail.setGravity(Gravity.CENTER_HORIZONTAL);
         rail.setPadding(0, dp(10.0f), 0, dp(10.0f));
@@ -2153,7 +2181,8 @@ public final class MainActivity extends Activity {
 
     private static final int STORY_PICKER = 45;
     private static final long STORY_LIFETIME = 24L * 60 * 60 * 1000;
-    private static final int[] STORY_RING = {0xFFFEDA75, 0xFFFA7E1E, 0xFFD62976, 0xFF962FBF, 0xFF4F5BD5, 0xFFFEDA75};
+    // Кольцо историй в цветах акцента: синий → пурпурный.
+    private static final int[] STORY_RING = {0xFF4F7BFF, 0xFF6A5CFF, 0xFF9B4DFF, 0xFF6A5CFF, 0xFF4F7BFF};
 
     private String storyKey() {
         return "story." + owner() + ".";
@@ -2232,14 +2261,14 @@ public final class MainActivity extends Activity {
         FrameLayout inner = new FrameLayout(this);
         GradientDrawable innerShape = new GradientDrawable();
         innerShape.setShape(GradientDrawable.OVAL);
-        innerShape.setColor(this.dark ? 0xFF191A1C : 0xFFF4F4F4);
+        innerShape.setColor(surfaceColor());
         inner.setBackground(innerShape);
         int innerGap = dp(active ? 2.5f : 0.0f);
         inner.setPadding(innerGap, innerGap, innerGap, innerGap);
         avatar.setClipToOutline(true);
         GradientDrawable avatarShape = new GradientDrawable();
         avatarShape.setShape(GradientDrawable.OVAL);
-        avatarShape.setColor(this.dark ? 0xFF2A2C2F : 0xFFE6EAED);
+        avatarShape.setColor(secondaryContainer());
         avatar.setBackground(avatarShape);
         inner.addView(avatar, new FrameLayout.LayoutParams(-1, -1));
         ring.addView(inner, new FrameLayout.LayoutParams(-1, -1));
@@ -2249,7 +2278,7 @@ public final class MainActivity extends Activity {
             plus.setGravity(Gravity.CENTER);
             plus.setIncludeFontPadding(false);
             GradientDrawable badge = accentPill(11);
-            badge.setStroke(dp(2.0f), this.dark ? 0xFF191A1C : 0xFFF4F4F4);
+            badge.setStroke(dp(2.0f), surfaceColor());
             plus.setBackground(badge);
             holder.addView(plus, new FrameLayout.LayoutParams(dp(22.0f), dp(22.0f), Gravity.END | Gravity.BOTTOM));
         }
@@ -2368,7 +2397,7 @@ public final class MainActivity extends Activity {
         int inset = dp(getResources().getConfiguration().screenWidthDp >= 360 ? 14.0f : 10.0f);
         panel.setPadding(inset, dp(6.0f), inset, dp(6.0f));
         // Панель поиска перекрывает шапку, поэтому она почти непрозрачная — иначе под ней видны кнопки.
-        panel.setBackground(barSurface(this.dark ? 0xF71C1E21 : 0xF7F4F6F8, 80));
+        panel.setBackground(barSurface(surfaceColor(), 80));
         panel.setVisibility(View.GONE);
         panel.setClickable(true);
         TextView back = headerControl("‹");
@@ -2378,7 +2407,7 @@ public final class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setGravity(Gravity.CENTER_VERTICAL);
         box.setPadding(dp(12.0f), 0, dp(4.0f), 0);
-        box.setBackground(surface(this.dark ? 0x732D2F32 : 0x80FFFFFF, 22, this.dark ? 0x55FFFFFF : 0x55798089));
+        box.setBackground(surface(containerHigh(), 28, 0));
         LinearLayout.LayoutParams boxParams = new LinearLayout.LayoutParams(0, dp(44.0f), 1.0f);
         boxParams.setMarginStart(dp(6.0f));
         panel.addView(box, boxParams);
@@ -2860,9 +2889,9 @@ public final class MainActivity extends Activity {
         TextView label = text("Пульс дружбы · " + pulse, 12, muted(), true);
         box.addView(label);
         FrameLayout bar = new FrameLayout(this);
-        bar.setBackground(surface(this.dark ? 0xFF33363A : 0xFFE3E7EB, 4, 0));
+        bar.setBackground(surface(secondaryContainer(), 4, 0));
         View fill = new View(this);
-        GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFFA7E1E, 0xFFD62976, 0xFF962FBF});
+        GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF4F7BFF, 0xFF6A5CFF, 0xFF9B4DFF});
         gradient.setCornerRadius(dp(4.0f));
         fill.setBackground(gradient);
         bar.addView(fill, new FrameLayout.LayoutParams(0, -1));
@@ -3082,7 +3111,7 @@ public final class MainActivity extends Activity {
                 cover.addView(picture, new FrameLayout.LayoutParams(-1, -1));
             } else {
                 cover.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, this.dark
-                        ? new int[]{0xFF2F3A55, 0xFF3A1F4A, 0xFF2A2C2F} : new int[]{0xFFFFE0D2, 0xFFE9DDF7, 0xFFD6E4FF}));
+                        ? new int[]{0xFF2B2A7A, 0xFF3D2A6E, 0xFF1F1F26} : new int[]{0xFFE2DFFF, 0xFFEDDCFF, 0xFFDCE6FF}));
             }
             card.addView(cover, new LinearLayout.LayoutParams(-1, dp(130.0f)));
             LinearLayout details = new LinearLayout(this);
@@ -3099,7 +3128,7 @@ public final class MainActivity extends Activity {
                 ring.setGradientType(GradientDrawable.SWEEP_GRADIENT);
                 ring.setColors(STORY_RING);
             } else {
-                ring.setColor(this.dark ? 0xFF222426 : 0xFFF7F8FA);
+                ring.setColor(containerHigh());
             }
             avatar.setBackground(ring);
             avatar.setPadding(dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f));
@@ -3498,7 +3527,7 @@ public final class MainActivity extends Activity {
             final String photo = photos.get(i);
             ImageView thumb = new ImageView(this);
             thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            thumb.setBackground(surface(this.dark ? 0xFF2A2C2F : 0xFFE6EAED, 10, 0));
+            thumb.setBackground(surface(secondaryContainer(), 10, 0));
             thumb.setClipToOutline(true);
             thumb.setContentDescription("Фото " + (i + 1));
             thumb.setOnClickListener(v -> openImage(Uri.parse(photo), "Альбом"));
@@ -3611,8 +3640,8 @@ public final class MainActivity extends Activity {
         LinearLayout card = column();
         if (coverImage != null) {
             card.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, this.dark
-                    ? new int[]{0x8021272D, 0xD91A1E23}
-                    : new int[]{0x809CAAB8, 0xE6F2F6FA}));
+                    ? new int[]{0x66131318, 0xF0131318}
+                    : new int[]{0x66FCF8FF, 0xF5FCF8FF}));
         }
         backdrop.addView(card, new FrameLayout.LayoutParams(-1, -2));
 
@@ -4163,7 +4192,7 @@ public final class MainActivity extends Activity {
         FrameLayout avatar = new FrameLayout(this);
         GradientDrawable surface = new GradientDrawable();
         surface.setShape(1);
-        surface.setColor(this.dark ? 0xFF36393C : 0xFFDCE2E8);
+        surface.setColor(containerHigh());
         avatar.setBackground(surface);
         avatar.setClipToOutline(true);
         GradientDrawable ring = new GradientDrawable();
@@ -5418,7 +5447,7 @@ public final class MainActivity extends Activity {
         control.setGravity(Gravity.CENTER);
         GradientDrawable background = new GradientDrawable();
         background.setShape(1);
-        background.setColor(this.dark ? 0x26FFFFFF : 0x55FFFFFF);
+        background.setColor(containerHigh());
         control.setBackground(background);
         control.setClickable(true);
         control.setFocusable(true);
