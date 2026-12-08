@@ -480,10 +480,6 @@ public final class MainActivity extends Activity {
         if (this.peer == null) {
             return;
         }
-        if (!onlineAccount()) {
-            Toast.makeText(this, "Профили видны, когда вы вошли на сервер", Toast.LENGTH_SHORT).show();
-            return;
-        }
         String name = this.peer;
         this.profileReturnPeer = name;
         showUserProfile(name);
@@ -3639,10 +3635,7 @@ public final class MainActivity extends Activity {
             }
             return;
         }
-        if (!onlineAccount()) {
-            Toast.makeText(this, "Профили видны, когда вы вошли на сервер", Toast.LENGTH_SHORT).show();
-            return;
-        }
+        // Без сервера профиль тоже открывается — покажем локальную карточку (renderUserProfile, onError).
         this.openProfile = name;
         this.friendsOpen = false;
         if (this.feedOpen) {
@@ -3767,8 +3760,34 @@ public final class MainActivity extends Activity {
             serverCall("/v1/posts?name=" + Uri.encode(name), null, result -> showPosts(holder, result.optJSONArray("posts"),
                     "Записей, которые вам видны, пока нет. Друзьям и близким видно больше."), null);
         }, () -> {
+            // Сервер не отдал профиль (нет входа, нет связи или человек не зарегистрирован на этом сервере) —
+            // показываем то, что знаем на телефоне.
             holder.removeAllViews();
-            newCard(holder).addView(text("Профиль недоступен", 14, muted(), false));
+            LinearLayout card = column();
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            card.setPadding(dp(16.0f), dp(22.0f), dp(16.0f), dp(18.0f));
+            card.setBackground(card());
+            FrameLayout photo = chatAvatar(name);
+            card.addView(photo, new LinearLayout.LayoutParams(dp(84.0f), dp(84.0f)));
+            TextView nick = text("@" + name, 20, ink(), true);
+            nick.setPadding(0, dp(12.0f), 0, dp(4.0f));
+            card.addView(nick);
+            TextView hint = text(onlineAccount() ? "Профиль на сервере пока недоступен: человек ещё не заходил в LunaX на этом сервере или нет связи."
+                    : "Полный профиль виден, когда вы вошли на сервер.", 13, muted(), false);
+            hint.setGravity(Gravity.CENTER);
+            card.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+            Button write = button("Написать", true);
+            write.setOnClickListener(v -> {
+                this.openProfile = null;
+                this.profileReturnPeer = null;
+                this.peer = name;
+                this.page = 0;
+                render();
+            });
+            LinearLayout.LayoutParams writeParams = new LinearLayout.LayoutParams(-1, -2);
+            writeParams.topMargin = dp(14.0f);
+            card.addView(write, writeParams);
+            holder.addView(card, new LinearLayout.LayoutParams(-1, -2));
         });
     }
 
