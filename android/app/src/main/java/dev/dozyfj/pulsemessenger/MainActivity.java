@@ -560,7 +560,7 @@ public final class MainActivity extends Activity {
     }
 
     private int onAccent() {
-        return this.dark ? 0xFF003258 : 0xFFFFFFFF;
+        return this.dark ? 0xFF003258 : 0xFF0B3556; // пастель: тёмный текст на светлой заливке
     }
 
     private int primaryContainer() {
@@ -602,8 +602,9 @@ public final class MainActivity extends Activity {
         return shape;
     }
 
+    /** Заливка акцентом в пастельном варианте (кнопки, выбранные вкладки, док, FAB). */
     private GradientDrawable accentPill(int radius) {
-        return surface(accent(), radius, 0);
+        return surface(this.dark ? 0xFFA9D1FF : 0xFFC4DFFA, radius, 0);
     }
 
     private GradientDrawable headerAccentPill() {
@@ -1555,7 +1556,9 @@ public final class MainActivity extends Activity {
         return pop(view, 0.86f);
     }
 
-    private static final int[] AVATAR_COLORS = {0xFF10B981, 0xFF0EA5E9, 0xFFF59E0B, 0xFFEF4444, 0xFF8B5CF6, 0xFFEC4899, 0xFF06B6D4};
+    // Пастельные цвета аватаров; буква на них — тёмная.
+    private static final int[] AVATAR_COLORS = {0xFFA8E6CF, 0xFFA8D8FF, 0xFFFFD8A8, 0xFFFFB3B3, 0xFFD5C4FF, 0xFFFFC4E1, 0xFFA6E9E6};
+    private static final int AVATAR_INK = 0xFF1F2933;
 
     private Drawable headerRipple() {
         GradientDrawable mask = new GradientDrawable();
@@ -2578,7 +2581,7 @@ public final class MainActivity extends Activity {
     private static final int STORY_PICKER = 45;
     private static final long STORY_LIFETIME = 24L * 60 * 60 * 1000;
     // Кольцо историй в цветах акцента: синий → пурпурный.
-    private static final int[] STORY_RING = {0xFF0EA5E9, 0xFF06B6D4, 0xFF3B82F6, 0xFF06B6D4, 0xFF0EA5E9};
+    private static final int[] STORY_RING = {0xFF8EC5FF, 0xFFA6E9E6, 0xFFC9B8FF, 0xFFA6E9E6, 0xFF8EC5FF}; // пастельное кольцо
 
     private String storyKey() {
         return "story." + owner() + ".";
@@ -4783,7 +4786,7 @@ public final class MainActivity extends Activity {
         }
         // Нет фото — первая буква на цветном кружке, как в Telegram.
         String letter = fallback == null || fallback.isEmpty() || "♙".equals(fallback) ? initialOf(user()) : fallback;
-        TextView placeholder = text(letter, placeholderSize, 0xFFFFFFFF, true);
+        TextView placeholder = text(letter, placeholderSize, AVATAR_INK, true);
         placeholder.setGravity(Gravity.CENTER);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
@@ -5036,7 +5039,7 @@ public final class MainActivity extends Activity {
         round.setShape(GradientDrawable.OVAL);
         round.setColor(AVATAR_COLORS[Math.floorMod(community.optString("name").hashCode(), AVATAR_COLORS.length)]);
         badge.setBackground(round);
-        TextView letter = text(initialOf(community.optString("name")), 20, Color.WHITE, true);
+        TextView letter = text(initialOf(community.optString("name")), 20, AVATAR_INK, true);
         letter.setGravity(Gravity.CENTER);
         badge.addView(letter, new FrameLayout.LayoutParams(-1, -1));
         return badge;

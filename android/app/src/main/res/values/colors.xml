@@ -1,5 +1,5 @@
 <resources>
     <!-- Material 3, акцент «синий океан» (primary) -->
-    <color name="pulse_accent_light">#0061A4</color>
+    <color name="pulse_accent_light">#2E6DA8</color>
     <color name="pulse_accent_dark">#9CCAFF</color>
 </resources>
