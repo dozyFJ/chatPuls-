@@ -4756,12 +4756,37 @@ public final class MainActivity extends Activity {
         // Вёрстка как в «Чатах»: плашка поиска, под ней вкладки категорий, ниже список.
         addChatSearchPill();
         addCommunityTabs();
-        List<String> communities = Collections.emptyList();
-        if (communities.isEmpty()) {
-            String message = this.communityCategory < 0 ? "Сообществ пока нет."
-                    : "В категории «" + COMMUNITY_CATEGORIES[this.communityCategory] + "» пока нет сообществ.";
-            emptyState(this.content, R.drawable.ic_community_rail, message, null, null);
-        }
+        // Разделы, как в звонках. API сообществ пока нет — в каждом разделе подсказка.
+        String where = this.communityCategory < 0 ? "" : " в категории «" + COMMUNITY_CATEGORIES[this.communityCategory] + "»";
+        communitySection("Мои сообщества", R.drawable.ic_community_rail, "Вы пока не создали сообщество" + where + ".");
+        communitySection("Подписки", R.drawable.ic_star, "Вы пока не вступили ни в одно сообщество" + where + ".");
+        communitySection("Рекомендуемые", R.drawable.ic_pulse_mark, "Здесь появятся популярные сообщества" + where + ".");
+    }
+
+    private void communitySection(String title, int icon, String emptyText) {
+        TextView header = text(title + "  ·  0", 13, muted(), true);
+        header.setPadding(dp(4.0f), dp(10.0f), 0, dp(6.0f));
+        this.content.addView(header);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12.0f), dp(12.0f), dp(14.0f), dp(12.0f));
+        row.setBackground(card());
+        FrameLayout badge = new FrameLayout(this);
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(secondaryContainer());
+        badge.setBackground(round);
+        ImageView picture = new ImageView(this);
+        picture.setImageResource(icon);
+        picture.setImageTintList(ColorStateList.valueOf(accent()));
+        badge.addView(picture, new FrameLayout.LayoutParams(dp(18.0f), dp(18.0f), Gravity.CENTER));
+        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(38.0f), dp(38.0f));
+        badgeParams.setMarginEnd(dp(12.0f));
+        row.addView(badge, badgeParams);
+        row.addView(text(emptyText, 14, muted(), false), new LinearLayout.LayoutParams(0, -2, 1.0f));
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.bottomMargin = dp(8.0f);
+        this.content.addView(row, rowParams);
     }
 
     private void addCommunityTabs() {
