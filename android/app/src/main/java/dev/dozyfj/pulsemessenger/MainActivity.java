@@ -2158,13 +2158,8 @@ public final class MainActivity extends Activity {
                 break;
             default:
                 sink.group("Настройки");
-                for (int i = 0; i < SETTINGS_TABS.length; i++) {
-                    final int tab = i;
-                    sink.channel(SETTINGS_ICONS[i], SETTINGS_TABS[i], () -> this.page == 2 && this.settingsTab == tab, () -> {
-                        this.settingsTab = tab;
-                        openPage(2);
-                    });
-                }
+                // Вкладок нет: Приложение, Аккаунт и Сервер — разделы на одной странице.
+                sink.channel("#", "Настройки", () -> this.page == 2, () -> openPage(2));
                 break;
         }
     }
@@ -5173,18 +5168,26 @@ public final class MainActivity extends Activity {
         render();
     }
 
+    /** Настройки — одна страница с разделами вместо вкладок. */
     private void showSettings() {
-        switch (this.settingsTab) {
-            case 1:
-                showAccountSettings();
-                break;
-            case 2:
-                showServerSettings();
-                break;
-            default:
-                showAppSettings();
-                break;
-        }
+        settingsSection("Приложение", R.drawable.ic_settings);
+        showAppSettings();
+        settingsSection("Аккаунт", R.drawable.ic_feed_profile);
+        showAccountSettings();
+        settingsSection("Сервер", R.drawable.ic_server);
+        showServerSettings();
+    }
+
+    private void settingsSection(String title, int icon) {
+        TextView header = text(title, 14, accent(), true);
+        Drawable drawable = getDrawable(icon).mutate();
+        drawable.setTint(accent());
+        drawable.setBounds(0, 0, dp(18.0f), dp(18.0f));
+        header.setCompoundDrawablesRelative(drawable, null, null, null);
+        header.setCompoundDrawablePadding(dp(8.0f));
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(4.0f), dp(this.content.getChildCount() == 0 ? 2.0f : 14.0f), 0, dp(8.0f));
+        this.content.addView(header);
     }
 
     private void showAppSettings() {
