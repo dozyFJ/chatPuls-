@@ -4376,10 +4376,7 @@ public final class MainActivity extends Activity {
         }
         Map<String, ChatStore.Message> latest = this.page == 0 ? this.store.latestMessages(owner(), user()) : Collections.emptyMap();
         Map<String, Integer> unread = this.page == 0 ? this.store.unreadByPeer(owner(), user()) : Collections.emptyMap();
-        if (this.page == 0) {
-            renderChatGrid(names, latest, unread);
-            return;
-        }
+        // Плитки (renderChatGrid) пользователь попробовал и вернул список.
         for (final String name : names) {
             LinearLayout linearLayout = new LinearLayout(this);
             linearLayout.setGravity(Gravity.CENTER_VERTICAL);
@@ -4405,7 +4402,11 @@ public final class MainActivity extends Activity {
             });
             LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(50.0f), dp(50.0f));
             avatarParams.setMarginEnd(dp(12.0f));
-            linearLayout2.addView(chatAvatar(name), avatarParams);
+            FrameLayout rowAvatar = chatAvatar(name);
+            linearLayout2.addView(rowAvatar, avatarParams);
+            if (this.page == 0) {
+                applyPeerProfile(name, new ImageView(this), rowAvatar); // аватар собеседника с сервера
+            }
             LinearLayout column = column();
             column.setGravity(Gravity.CENTER_VERTICAL);
             linearLayout2.addView(column, new LinearLayout.LayoutParams(0, -1, 1.0f));
