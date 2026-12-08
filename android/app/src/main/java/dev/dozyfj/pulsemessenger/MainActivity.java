@@ -1452,7 +1452,7 @@ public final class MainActivity extends Activity {
 
     private String renderKey() {
         return this.page + "|" + this.peer + "|" + this.allChatsTab + "|" + this.feedSection + "|" + this.settingsTab + "|"
-                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.clipRecommendations;
+                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.clipRecommendations + "|" + this.communityCategory;
     }
 
     /** Векторная иконка по центру кнопки вместо символа из шрифта. */
@@ -2126,7 +2126,11 @@ public final class MainActivity extends Activity {
                 break;
             case NAV_COMMUNITIES:
                 sink.group("Сообщества");
-                sink.channel("#", "Все сообщества", () -> this.page == 4, () -> selectAllChatsTab(3));
+                sink.channel("#", "Все", () -> this.page == 4 && this.communityCategory < 0, () -> selectCommunityCategory(-1));
+                for (int c = 0; c < COMMUNITY_CATEGORIES.length; c++) {
+                    final int category = c;
+                    sink.channel("#", COMMUNITY_CATEGORIES[c], () -> this.page == 4 && this.communityCategory == category, () -> selectCommunityCategory(category));
+                }
                 break;
             case NAV_CLIPS:
                 sink.group("Клипы");
@@ -2299,7 +2303,19 @@ public final class MainActivity extends Activity {
             case "Сервер":
                 return R.drawable.ic_server;
             case "Все":
-                return R.drawable.ic_audio_call;
+                return R.drawable.ic_community_rail;
+            case "Общение":
+                return R.drawable.ic_chat_empty;
+            case "Игры":
+                return R.drawable.ic_star;
+            case "Музыка":
+                return R.drawable.ic_mic;
+            case "Учёба":
+                return R.drawable.ic_archive;
+            case "Технологии":
+                return R.drawable.ic_server;
+            case "Спорт":
+                return R.drawable.ic_pulse_mark;
             case "Пропущенные":
                 return R.drawable.ic_call_decline;
             case "Входящие":
@@ -4230,38 +4246,28 @@ public final class MainActivity extends Activity {
         render();
     }
 
-    private void showCommunities() {
-        LinearLayout linearLayout = new LinearLayout(this);
-        linearLayout.setBaselineAligned(false);
-        linearLayout.setMinimumHeight(dp(180.0f));
-        this.content.addView(linearLayout, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout rail = column();
-        rail.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        rail.setPadding(0, dp(8.0f), 0, dp(8.0f));
-        rail.setBackground(glass(18));
-        LinearLayout.LayoutParams railParams = new LinearLayout.LayoutParams(dp(54.0f), -1);
-        railParams.setMarginEnd(dp(10.0f));
-        linearLayout.addView(rail, railParams);
-        ImageView all = new ImageView(this);
-        all.setImageResource(R.drawable.ic_community_rail);
-        all.setPadding(dp(9.0f), dp(9.0f), dp(9.0f), dp(9.0f));
-        all.setBackground(this.sectionArchive ? card() : accentPill(14));
-        all.setImageTintList(ColorStateList.valueOf(this.sectionArchive ? ink() : onAccent()));
-        all.setContentDescription("Все сообщества");
-        all.setTooltipText("Все сообщества");
-        all.setSelected(!this.sectionArchive);
-        all.setFocusable(true);
-        all.setOnClickListener(v -> {
-            if (this.sectionArchive) {
-                setSectionArchive(false);
-            }
+    // Категории сообществ — вкладки под шапкой; во «Всех» — разделы по категориям.
+    private static final String[] COMMUNITY_CATEGORIES = {"Общение", "Игры", "Музыка", "Учёба", "Технологии", "Спорт"};
+    private int communityCategory = -1; // -1 — все
 
-        });
-        rail.addView(all, new LinearLayout.LayoutParams(dp(42.0f), dp(42.0f)));
-        LinearLayout pane = column();
-        linearLayout.addView(pane, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        addArchiveRow(pane, this.sectionArchive, "К сообществам", () -> setSectionArchive(!this.sectionArchive));
-        emptyState(pane, R.drawable.ic_community_rail, this.sectionArchive ? "В архиве пока нет сообществ." : "Сообществ пока нет.", null, null);
+    private void showCommunities() {
+        // Данных о сообществах пока нет (нет API) — список пуст. Когда появится, во «Всех»
+        // выводим разделы communitySection(...) по каждой категории, в категории — только её.
+        List<String> communities = Collections.emptyList();
+        if (communities.isEmpty()) {
+            String message = this.communityCategory < 0 ? "Сообществ пока нет."
+                    : "В категории «" + COMMUNITY_CATEGORIES[this.communityCategory] + "» пока нет сообществ.";
+            emptyState(this.content, R.drawable.ic_community_rail, message, null, null);
+        }
+    }
+
+    private void selectCommunityCategory(int category) {
+        this.communityCategory = category;
+        if (this.page == 4) {
+            render();
+        } else {
+            selectAllChatsTab(3);
+        }
     }
 
     private void addArchiveRow(boolean open, String backLabel, Runnable action) {
