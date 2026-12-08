@@ -1245,6 +1245,7 @@ public final class MainActivity extends Activity {
         if (this.page != 6 || this.peer != null) {
             this.openProfile = null;
             this.friendsOpen = false;
+            this.openFolder = null;
         }
         if (this.searchMode && (this.peer != null || !isMainPage())) {
             this.searchMode = false;
@@ -1279,7 +1280,7 @@ public final class MainActivity extends Activity {
         renderCallFilters();
         renderSectionTabs();
         boolean showEmptySection = this.page == 0 && isMainSectionOpen() && this.allChatsTab != 0;
-        boolean feedFab = this.page == 6 && this.feedSection == PROFILE_FEED && this.openProfile == null && !this.friendsOpen && onlineAccount();
+        boolean feedFab = this.page == 6 && this.feedSection == PROFILE_FEED && this.openProfile == null && !this.friendsOpen && this.openFolder == null && onlineAccount();
         boolean showFab = !this.searchMode && this.peer == null && !showEmptySection && (this.page == 0 || this.page == 1 || this.page == 5 || feedFab);
         if (showFab) {
             String label = feedFab ? "Что нового?" : this.page == 5 ? "Добавить клип" : this.page == 1 ? "Новый контакт" : "Создать чат";
@@ -1476,7 +1477,7 @@ public final class MainActivity extends Activity {
 
     private String renderKey() {
         return this.page + "|" + this.peer + "|" + this.allChatsTab + "|" + this.feedSection + "|" + this.settingsTab + "|"
-                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.clipRecommendations + "|" + this.communityCategory;
+                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.clipRecommendations + "|" + this.communityCategory + "|" + this.openFolder;
     }
 
     /** Векторная иконка по центру кнопки вместо символа из шрифта. */
@@ -2706,8 +2707,11 @@ public final class MainActivity extends Activity {
             // Кружки историй, как в Instagram, — в «Рекомендациях», а не в ленте.
             showStories(this.content);
             showRecommendations();
+        } else if (this.openFolder != null) {
+            showFolder(this.openFolder);
         } else {
             showMyWall(this.content, true);
+            showGallery();
             if (onlineAccount()) {
                 // Новая запись — плавающей кнопкой «Что нового?» (openPostComposer), не карточкой.
                 showServerFeed();
@@ -3566,7 +3570,9 @@ public final class MainActivity extends Activity {
 
     private void showPosts(LinearLayout parent, JSONArray posts, String empty) {
         if (posts == null || posts.length() == 0) {
-            newCard(parent).addView(text(empty, 14, muted(), false));
+            if (empty != null) {
+                newCard(parent).addView(text(empty, 14, muted(), false));
+            }
             return;
         }
         for (int i = 0; i < posts.length(); i++) {
@@ -3671,7 +3677,7 @@ public final class MainActivity extends Activity {
         newCard(list).addView(text("Загрузка ленты…", 14, muted(), false));
         serverCall("/v1/feed", null, result -> {
             list.removeAllViews();
-            showPosts(list, result.optJSONArray("posts"), "В ленте пока пусто. Напишите первую запись или подпишитесь на людей во вкладке «Рекомендации».");
+            showPosts(list, result.optJSONArray("posts"), null); // пустую ленту не показываем — сверху галерея
         }, () -> {
             list.removeAllViews();
             newCard(list).addView(text("Нет связи с сервером", 14, muted(), false));
@@ -3913,8 +3919,286 @@ public final class MainActivity extends Activity {
             photos.add(0, value);
         }
         saveAlbum(photos);
+        if (this.openFolder != null && !this.openFolder.isEmpty()) {
+            List<String> inFolder = folderPhotos(this.openFolder);
+            for (Uri uri : picked) {
+                inFolder.remove(uri.toString());
+                inFolder.add(0, uri.toString());
+            }
+            saveFolder(this.openFolder, inFolder);
+        }
         if (this.page == 6) {
             render();
+        }
+    }
+
+    // ---- Моя галерея: «Все фото» + папки (категории), которые создаёт пользователь. Хранятся на телефоне. ----
+    private String openFolder; // null — галерея закрыта, "" — все фото, иначе имя папки
+
+    private String foldersKey() {
+        return wallProfileKey() + "folders";
+    }
+
+    private org.json.JSONArray folders() {
+        try {
+            return new org.json.JSONArray(this.preferences.getString(foldersKey(), "[]"));
+        } catch (JSONException e) {
+            return new org.json.JSONArray();
+        }
+    }
+
+    private List<String> folderPhotos(String name) {
+        if (name.isEmpty()) {
+            return albumPhotos();
+        }
+        List<String> result = new ArrayList<>();
+        org.json.JSONArray all = folders();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject folder = all.optJSONObject(i);
+            if (folder != null && name.equals(folder.optString("name"))) {
+                org.json.JSONArray photos = folder.optJSONArray("photos");
+                for (int j = 0; photos != null && j < photos.length(); j++) {
+                    result.add(photos.optString(j));
+                }
+            }
+        }
+        return result;
+    }
+
+    private void saveFolder(String name, List<String> photos) {
+        if (name.isEmpty()) {
+            saveAlbum(photos);
+            return;
+        }
+        org.json.JSONArray all = folders();
+        boolean found = false;
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject folder = all.optJSONObject(i);
+            if (folder != null && name.equals(folder.optString("name"))) {
+                try {
+                    folder.put("photos", new org.json.JSONArray(photos));
+                } catch (JSONException ignored) {
+                }
+                found = true;
+            }
+        }
+        if (!found) {
+            try {
+                all.put(new JSONObject().put("name", name).put("photos", new org.json.JSONArray(photos)));
+            } catch (JSONException ignored) {
+            }
+        }
+        this.preferences.edit().putString(foldersKey(), all.toString()).apply();
+    }
+
+    private void deleteFolder(String name) {
+        org.json.JSONArray all = folders();
+        org.json.JSONArray kept = new org.json.JSONArray();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject folder = all.optJSONObject(i);
+            if (folder != null && !name.equals(folder.optString("name"))) {
+                kept.put(folder);
+            }
+        }
+        this.preferences.edit().putString(foldersKey(), kept.toString()).apply();
+    }
+
+    /** «Моя галерея» в Ленте: горизонтальный ряд папок-баннеров. */
+    private void showGallery() {
+        TextView title = text("Моя галерея", 16, ink(), true);
+        title.setPadding(dp(4.0f), dp(4.0f), 0, dp(8.0f));
+        this.content.addView(title);
+        HorizontalScrollView slider = new HorizontalScrollView(this);
+        slider.setHorizontalScrollBarEnabled(false);
+        slider.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(this);
+        slider.addView(row, new FrameLayout.LayoutParams(-2, -2));
+        addFolderCard(row, "", "Все фото", albumPhotos());
+        org.json.JSONArray all = folders();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject folder = all.optJSONObject(i);
+            if (folder != null) {
+                String name = folder.optString("name");
+                addFolderCard(row, name, name, folderPhotos(name));
+            }
+        }
+        // «Новая папка»
+        LinearLayout add = column();
+        add.setGravity(Gravity.CENTER);
+        add.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), surface(0, 18, surfaceOutline()), null));
+        add.setContentDescription("Новая папка");
+        add.setFocusable(true);
+        add.setOnClickListener(v -> createFolder());
+        pop(add, 0.95f);
+        ImageView plus = new ImageView(this);
+        plus.setImageResource(R.drawable.ic_archive);
+        plus.setImageTintList(ColorStateList.valueOf(accent()));
+        add.addView(plus, new LinearLayout.LayoutParams(dp(28.0f), dp(28.0f)));
+        TextView addLabel = text("Новая папка", 13, accent(), true);
+        addLabel.setPadding(0, dp(8.0f), 0, 0);
+        add.addView(addLabel);
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(120.0f), dp(150.0f));
+        addParams.setMarginStart(dp(10.0f));
+        row.addView(add, addParams);
+        LinearLayout.LayoutParams sliderParams = new LinearLayout.LayoutParams(-1, -2);
+        sliderParams.bottomMargin = dp(14.0f);
+        this.content.addView(slider, sliderParams);
+    }
+
+    private void addFolderCard(LinearLayout row, final String key, String label, List<String> photos) {
+        FrameLayout card = new FrameLayout(this);
+        card.setBackground(surface(containerHigh(), 18, 0));
+        card.setClipToOutline(true);
+        card.setFocusable(true);
+        card.setContentDescription(label + ", фото: " + photos.size());
+        card.setOnClickListener(v -> {
+            this.openFolder = key;
+            render();
+        });
+        if (!key.isEmpty()) {
+            card.setOnLongClickListener(v -> {
+                actionSheet(label, new String[]{"Удалить папку"}, (dialog, which) -> {
+                    deleteFolder(key);
+                    render();
+                });
+                return true;
+            });
+        }
+        pop(card, 0.95f);
+        ImageView cover = new ImageView(this);
+        cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        card.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+        if (!photos.isEmpty()) {
+            loadThumbnail(cover, Uri.parse(photos.get(0)), dp(200.0f));
+        } else {
+            cover.setImageResource(R.drawable.ic_image);
+            cover.setScaleType(ImageView.ScaleType.CENTER);
+            cover.setImageTintList(ColorStateList.valueOf(muted()));
+        }
+        LinearLayout caption = column();
+        caption.setPadding(dp(10.0f), dp(18.0f), dp(10.0f), dp(8.0f));
+        caption.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x00000000, 0xB0000000}));
+        TextView name = text(label, 14, 0xFFFFFFFF, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        caption.addView(name);
+        caption.addView(text(photos.size() + " фото", 11, 0xDDFFFFFF, false));
+        card.addView(caption, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(120.0f), dp(150.0f));
+        if (row.getChildCount() > 0) {
+            params.setMarginStart(dp(10.0f));
+        }
+        row.addView(card, params);
+    }
+
+    private void createFolder() {
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(1);
+        LinearLayout panel = column();
+        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
+        panel.addView(text("Новая папка", 20, ink(), true));
+        final EditText input = field("Название, например «Путешествия»", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
+        panel.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        Button create = button("Создать", true);
+        LinearLayout.LayoutParams createParams = new LinearLayout.LayoutParams(-1, -2);
+        createParams.topMargin = dp(10.0f);
+        panel.addView(create, createParams);
+        create.setOnClickListener(v -> {
+            String name = input.getText().toString().trim();
+            if (name.isEmpty()) {
+                return;
+            }
+            if (name.equals("Все фото") || !folderPhotos(name).isEmpty() || folderExists(name)) {
+                Toast.makeText(this, "Такая папка уже есть", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            saveFolder(name, new ArrayList<>());
+            sheet.dismiss();
+            this.openFolder = name;
+            render();
+        });
+        input.requestFocus();
+        showSheet(sheet, panel);
+    }
+
+    private boolean folderExists(String name) {
+        org.json.JSONArray all = folders();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject folder = all.optJSONObject(i);
+            if (folder != null && name.equals(folder.optString("name"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Открытая папка галереи: сетка фото 3 в ряд. */
+    private void showFolder(final String key) {
+        TextView back = text("Галерея", 15, accent(), true);
+        Drawable backIcon = getDrawable(R.drawable.ic_back).mutate();
+        backIcon.setTint(accent());
+        backIcon.setBounds(0, 0, dp(18.0f), dp(18.0f));
+        back.setCompoundDrawablesRelative(backIcon, null, null, null);
+        back.setCompoundDrawablePadding(dp(4.0f));
+        back.setPadding(dp(4.0f), dp(4.0f), dp(8.0f), dp(8.0f));
+        back.setOnClickListener(v -> {
+            this.openFolder = null;
+            render();
+        });
+        this.content.addView(back);
+        final List<String> photos = folderPhotos(key);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(text((key.isEmpty() ? "Все фото" : key) + " · " + photos.size(), 18, ink(), true), new LinearLayout.LayoutParams(0, -2, 1.0f));
+        Button add = button("+ Фото", true);
+        add.setOnClickListener(v -> pickAlbumPhotos());
+        top.addView(add, new LinearLayout.LayoutParams(-2, dp(40.0f)));
+        this.content.addView(top);
+        if (photos.isEmpty()) {
+            emptyState(this.content, R.drawable.ic_image, "В папке пока нет фото.", null, null);
+            return;
+        }
+        final int columns = 3;
+        final int gap = dp(4.0f);
+        int width = this.content.getWidth() > 0 ? this.content.getWidth() : getResources().getDisplayMetrics().widthPixels - dp(32.0f);
+        final int cellSize = Math.max(dp(60.0f), (width - gap * (columns - 1)) / columns);
+        LinearLayout row = null;
+        for (int i = 0; i < photos.size(); i++) {
+            if (i % columns == 0) {
+                row = new LinearLayout(this);
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+                rowParams.topMargin = gap;
+                this.content.addView(row, rowParams);
+            }
+            final String photo = photos.get(i);
+            ImageView thumb = new ImageView(this);
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumb.setBackground(surface(secondaryContainer(), 10, 0));
+            thumb.setClipToOutline(true);
+            thumb.setOnClickListener(v -> openImage(Uri.parse(photo), key.isEmpty() ? "Все фото" : key));
+            thumb.setOnLongClickListener(v -> {
+                actionSheet("Фото", new String[]{"Удалить из папки"}, (dialog, which) -> {
+                    List<String> current = folderPhotos(key);
+                    current.remove(photo);
+                    saveFolder(key, current);
+                    render();
+                });
+                return true;
+            });
+            LinearLayout.LayoutParams thumbParams = new LinearLayout.LayoutParams(0, cellSize, 1.0f);
+            if (i % columns != 0) {
+                thumbParams.setMarginStart(gap);
+            }
+            row.addView(thumb, thumbParams);
+            loadThumbnail(thumb, Uri.parse(photo), dp(140.0f));
+        }
+        if (photos.size() % columns != 0) {
+            for (int i = photos.size() % columns; i < columns; i++) {
+                LinearLayout.LayoutParams spacer = new LinearLayout.LayoutParams(0, 1, 1.0f);
+                spacer.setMarginStart(gap);
+                row.addView(new View(this), spacer);
+            }
         }
     }
 
