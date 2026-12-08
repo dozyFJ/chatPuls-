@@ -184,6 +184,9 @@ public final class MainActivity extends Activity {
     private TextView pullRefreshHint;
     private boolean pullingRefresh;
     private View pulseBrand;
+    private ImageView settingsButton;
+    // Уведомления и настройки живут в шапке, поэтому в нижнем доке их нет.
+    private static final int DOCK_COUNT = 7;
     private FrameLayout profileShortcut;
     private TextView headerMenuButton;
     private LinearLayout mainDock;
@@ -745,6 +748,16 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams notificationParams = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
         headingRow.addView(this.notificationsButton, notificationParams);
         headingRow.addView(this.searchButton, searchParams);
+        this.settingsButton = new ImageView(this);
+        this.settingsButton.setBackground(headerRipple());
+        this.settingsButton.setPadding(dp(10.0f), dp(10.0f), dp(10.0f), dp(10.0f));
+        this.settingsButton.setImageResource(R.drawable.ic_settings);
+        this.settingsButton.setImageTintList(ColorStateList.valueOf(headerInk()));
+        this.settingsButton.setContentDescription("Настройки");
+        this.settingsButton.setTooltipText("Настройки");
+        this.settingsButton.setFocusable(true);
+        this.settingsButton.setOnClickListener(v -> openPage(2));
+        headingRow.addView(this.settingsButton, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
         this.audioCallButton = text("Звонок", 12, headerInk(), true);
         this.audioCallButton.setGravity(Gravity.CENTER);
         Drawable handset = getDrawable(R.drawable.ic_audio_call).mutate();
@@ -2012,8 +2025,8 @@ public final class MainActivity extends Activity {
         this.sideRail.removeAllViews();
         // Все разделы стараются уместиться в один ряд; если экран узкий — док прокручивается.
         int dockWidth = getResources().getDisplayMetrics().widthPixels - dp(12.0f) - dp(6.0f);
-        final int dockItemWidth = Math.max(dp(44.0f), Math.min(dp(60.0f), dockWidth / NAV_TITLES.length));
-        for (int i = 0; i < NAV_TITLES.length; i++) {
+        final int dockItemWidth = Math.max(dp(44.0f), Math.min(dp(60.0f), dockWidth / DOCK_COUNT));
+        for (int i = 0; i < DOCK_COUNT; i++) {
             final int server = i;
             boolean selected = server == current;
             FrameLayout item = new FrameLayout(this);
@@ -5503,6 +5516,7 @@ public final class MainActivity extends Activity {
         this.status.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.notificationsButton.setVisibility(chatHeader ? View.VISIBLE : View.GONE);
         this.searchButton.setVisibility(chatHeader ? View.VISIBLE : View.GONE);
+        this.settingsButton.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
         this.headerBack.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.headerAction.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.audioCallButton.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
