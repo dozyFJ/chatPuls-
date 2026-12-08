@@ -260,6 +260,9 @@ public final class MainActivity extends Activity {
         }
     };
 
+    // Фильтры звонков, которые видны пользователю (отклонённые и недоступные — только во «Всех»).
+    private static final CallFilter[] VISIBLE_CALL_FILTERS = {CallFilter.ALL, CallFilter.MISSED, CallFilter.INCOMING, CallFilter.OUTGOING};
+
     enum CallFilter {
         ALL("Все", "Звонков пока нет."),
         INCOMING("Входящие", "Входящих звонков пока нет."),
@@ -335,6 +338,9 @@ public final class MainActivity extends Activity {
             int i = bundle.getInt("callFilter");
             if (i >= 0 && i < this.callFilterChoices.length) {
                 this.callFilter = CallFilter.values()[i];
+            }
+            if (this.callFilter == CallFilter.DECLINED || this.callFilter == CallFilter.UNAVAILABLE) {
+                this.callFilter = CallFilter.ALL;
             }
             this.chatFilter = bundle.getInt("chatFilter", 0);
             if (this.chatFilter != 2) {
@@ -845,7 +851,13 @@ public final class MainActivity extends Activity {
         });
         this.scroll.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> refreshScrollControls());
         this.createButton = floatingButton("", "");
-        this.createButton.setOnClickListener(v -> newChat());
+        this.createButton.setOnClickListener(v -> {
+            if (this.page == 5) {
+                pickClipVideo();
+            } else {
+                newChat();
+            }
+        });
         FrameLayout.LayoutParams fabParams = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT);
         fabParams.rightMargin = dp(18.0f);
         fabParams.bottomMargin = dp(18.0f);
@@ -1142,9 +1154,9 @@ public final class MainActivity extends Activity {
         renderCallFilters();
         renderSectionTabs();
         boolean showEmptySection = this.page == 0 && isMainSectionOpen() && this.allChatsTab != 0;
-        boolean showFab = !this.searchMode && this.peer == null && !showEmptySection && (this.page == 0 || this.page == 1);
+        boolean showFab = !this.searchMode && this.peer == null && !showEmptySection && (this.page == 0 || this.page == 1 || this.page == 5);
         if (showFab) {
-            String label = this.page == 1 ? "Новый контакт" : "Создать чат";
+            String label = this.page == 5 ? "Добавить клип" : this.page == 1 ? "Новый контакт" : "Создать чат";
             this.createButton.setText("+  " + label);
             this.createButton.setContentDescription(label);
         }
@@ -1366,7 +1378,7 @@ public final class MainActivity extends Activity {
         this.callFilterStrip.setPadding(dp(16.0f), dp(8.0f), dp(16.0f), 0);
         LinearLayout filters = new LinearLayout(this);
         this.callFilterStrip.addView(filters, new FrameLayout.LayoutParams(-2, -2));
-        for (final CallFilter filter : CallFilter.values()) {
+        for (final CallFilter filter : VISIBLE_CALL_FILTERS) {
             TextView choice = text(filter.label, 14, ink(), true);
             choice.setGravity(Gravity.CENTER);
             choice.setPadding(dp(14.0f), 0, dp(14.0f), 0);
@@ -1396,6 +1408,10 @@ public final class MainActivity extends Activity {
             int i = 0;
             while (i < this.callFilterChoices.length) {
                 TextView choice = this.callFilterChoices[i];
+                if (choice == null) {
+                    i++;
+                    continue;
+                }
                 boolean selected = i == this.callFilter.ordinal();
                 choice.setSelected(selected);
                 choice.setTextColor(selected ? onAccent() : ink());
@@ -1888,10 +1904,6 @@ public final class MainActivity extends Activity {
                     showMainMessages();
                     selectHeaderFilter(2);
                 });
-                sink.channel("+", "Новый чат", () -> false, () -> {
-                    showMainMessages();
-                    newChat();
-                });
                 break;
             case NAV_CONTACTS:
                 sink.group("Люди");
@@ -1903,7 +1915,7 @@ public final class MainActivity extends Activity {
                 break;
             case NAV_CALLS:
                 sink.group("История звонков");
-                for (final CallFilter filter : CallFilter.values()) {
+                for (final CallFilter filter : VISIBLE_CALL_FILTERS) {
                     sink.channel(filter == CallFilter.ALL ? "#" : "·", filter.label,
                             () -> this.page == 7 && this.callFilter == filter, () -> {
                                 this.callFilter = filter;
@@ -1933,7 +1945,6 @@ public final class MainActivity extends Activity {
                     this.clipRecommendations = true;
                     openPage(5);
                 });
-                sink.channel("+", "Добавить клип", () -> false, this::pickClipVideo);
                 break;
             case NAV_ALERTS:
                 sink.group("Центр уведомлений");
