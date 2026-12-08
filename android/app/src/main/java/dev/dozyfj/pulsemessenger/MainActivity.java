@@ -2551,7 +2551,7 @@ public final class MainActivity extends Activity {
     private void storyActions() {
         boolean mine = hasStory();
         String[] items = mine ? new String[]{"Смотреть", "Новая история", "Удалить историю"} : new String[]{"Добавить историю"};
-        showDialog(new AlertDialog.Builder(this).setTitle("Моя история").setItems(items, (dialog, which) -> {
+        actionSheet("Моя история", items, (dialog, which) -> {
             if (!mine || which == 1) {
                 pickStory();
             } else if (which == 0) {
@@ -2562,7 +2562,7 @@ public final class MainActivity extends Activity {
                 }, null);
                 refreshWall();
             }
-        }).setNegativeButton("Отмена", null).create());
+        });
     }
 
     private void openStory() {
@@ -3543,10 +3543,10 @@ public final class MainActivity extends Activity {
         int selected = Math.max(0, java.util.Arrays.asList(AUDIENCES).indexOf(this.wallAudience));
         final TextView audience = text("Видно: " + AUDIENCE_LABELS[selected] + " ▾", 13, accent(), true);
         audience.setPadding(dp(4.0f), dp(8.0f), dp(8.0f), dp(8.0f));
-        audience.setOnClickListener(v -> showDialog(new AlertDialog.Builder(this).setTitle("Кому видна запись").setItems(AUDIENCE_LABELS, (dialog, which) -> {
+        audience.setOnClickListener(v -> actionSheet("Кому видна запись", AUDIENCE_LABELS, (dialog, which) -> {
             this.wallAudience = AUDIENCES[which];
             audience.setText("Видно: " + AUDIENCE_LABELS[which] + " ▾");
-        }).create()));
+        }));
         row.addView(audience, new LinearLayout.LayoutParams(0, -2, 1.0f));
         Button publish = button("Опубликовать", true);
         row.addView(publish, new LinearLayout.LayoutParams(-2, dp(42.0f)));
@@ -4750,6 +4750,73 @@ public final class MainActivity extends Activity {
         showSheet(dialog, panel);
     }
 
+    /** Меню действий нижним листом вместо системного списка AlertDialog. */
+    private void actionSheet(String title, String[] items, DialogInterface.OnClickListener listener) {
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(1);
+        LinearLayout panel = column();
+        panel.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(20.0f));
+        TextView heading = text(title, 17, ink(), true);
+        heading.setSingleLine(true);
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+        heading.setPadding(dp(14.0f), 0, dp(14.0f), dp(8.0f));
+        panel.addView(heading);
+        for (int i = 0; i < items.length; i++) {
+            final int which = i;
+            String label = items[i];
+            boolean danger = label.startsWith("Удалить") || label.startsWith("Заблокировать") || label.startsWith("Пожаловаться");
+            int color = danger ? (this.dark ? 0xFFFFB4AB : 0xFFBA1A1A) : ink();
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14.0f), 0, dp(14.0f), 0);
+            row.setFocusable(true);
+            row.setContentDescription(label);
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), null, surface(0xFFFFFFFF, 26, 0)));
+            int icon = actionIcon(label);
+            if (icon != 0) {
+                ImageView picture = new ImageView(this);
+                picture.setImageResource(icon);
+                picture.setImageTintList(ColorStateList.valueOf(color));
+                LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(22.0f), dp(22.0f));
+                iconParams.setMarginEnd(dp(16.0f));
+                row.addView(picture, iconParams);
+            }
+            row.addView(text(label, 15, color, true), new LinearLayout.LayoutParams(0, -2, 1.0f));
+            row.setOnClickListener(v -> {
+                sheet.dismiss();
+                listener.onClick(sheet, which);
+            });
+            pop(row, 0.97f);
+            panel.addView(row, new LinearLayout.LayoutParams(-1, dp(52.0f)));
+        }
+        showSheet(sheet, panel);
+    }
+
+    private static int actionIcon(String label) {
+        if (label.contains("архив")) {
+            return R.drawable.ic_archive;
+        }
+        if (label.contains("фото") || label.contains("История") || label.contains("истори")) {
+            return R.drawable.ic_image;
+        }
+        if (label.startsWith("Удалить")) {
+            return R.drawable.ic_close;
+        }
+        if (label.contains("локир")) {
+            return R.drawable.ic_settings;
+        }
+        if (label.startsWith("Пожаловаться")) {
+            return R.drawable.ic_notification_bell;
+        }
+        if (label.startsWith("Профиль")) {
+            return R.drawable.ic_feed_profile;
+        }
+        if (label.startsWith("Повторить")) {
+            return R.drawable.ic_arrow_up;
+        }
+        return 0;
+    }
+
     /** Нижний лист (bottom sheet): ручка сверху, скруглённые верхние углы, выезжает снизу. */
     private void showSheet(Dialog dialog, LinearLayout panel) {
         GradientDrawable shape = new GradientDrawable();
@@ -4816,7 +4883,7 @@ public final class MainActivity extends Activity {
             actions[4] = "Пожаловаться";
             actions[5] = "Профиль и пульс дружбы";
         }
-        showDialog(new AlertDialog.Builder(this).setTitle(name).setItems(actions, (dialog, which) -> {
+        actionSheet(name, actions, (dialog, which) -> {
             switch (which) {
                 case 0:
                     this.store.setArchived(currentOwner, name, !archived);
@@ -4841,7 +4908,7 @@ public final class MainActivity extends Activity {
                     break;
             }
 
-        }).setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).create());
+        });
     }
 
     private void confirmDeleteChat(final String name) {
@@ -5161,7 +5228,7 @@ public final class MainActivity extends Activity {
 
     private void messageActions(final ChatStore.Message message) {
         final String currentOwner = owner();
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Сообщение").setItems(new String[]{"Повторить", "Удалить"}, (ignored, which) -> {
+        actionSheet("Сообщение", new String[]{"Повторить", "Удалить"}, (ignored, which) -> {
             if (which == 0) {
                 this.store.retry(currentOwner, message);
                 sync();
@@ -5170,8 +5237,7 @@ public final class MainActivity extends Activity {
             }
             refreshMessages();
 
-        }).setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).create();
-        showDialog(dialog);
+        });
     }
 
     private SlidingTabs buildSettingsTabs(LinearLayout linearLayout) {
@@ -5573,7 +5639,7 @@ public final class MainActivity extends Activity {
             if (options.length == 1) {
                 shareHost(options[0]);
             } else {
-                showDialog(new AlertDialog.Builder(this).setTitle("Выберите адрес своей сети Wi-Fi").setItems(options, (dialog, which) -> shareHost(options[which])).setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).create());
+                actionSheet("Выберите адрес своей сети Wi-Fi", options, (dialog, which) -> shareHost(options[which]));
             }
 
         });
@@ -5589,8 +5655,8 @@ public final class MainActivity extends Activity {
     private void reportAbuse(final String target, final String messageId) {
         final String base = this.preferences.getString("server", "");
         final String token = this.preferences.getString("token", "");
-        showDialog(new AlertDialog.Builder(this).setTitle(messageId == null ? "Пожаловаться на " + target : "Пожаловаться на сообщение")
-                .setItems(REPORT_REASONS, (dialog, which) -> this.worker.execute(() -> {
+        actionSheet(messageId == null ? "Пожаловаться на " + target : "Пожаловаться на сообщение",
+                REPORT_REASONS, (dialog, which) -> this.worker.execute(() -> {
                     String result;
                     try {
                         new PulseApi(base, token).report(target, messageId, REPORT_REASONS[which]);
@@ -5606,7 +5672,7 @@ public final class MainActivity extends Activity {
                             Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
                         }
                     });
-                })).setNegativeButton("Отмена", null).create());
+                }));
     }
 
     /** Ключ для приложения chatPuls Admin: адрес сервера + секретный ключ. */
