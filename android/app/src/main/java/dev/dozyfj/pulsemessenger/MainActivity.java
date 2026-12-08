@@ -1655,20 +1655,60 @@ public final class MainActivity extends Activity {
         return this.page == 0 || this.page == 6 || this.page == 1 || this.page == 4 || this.page == 7;
     }
 
+    /**
+     * Свайп по содержимому: сначала листает вкладки раздела (Все чаты/Архив, Лента/Рекомендации,
+     * категории сообществ), на краю — переходит к соседнему разделу дока.
+     */
     private void swipeMainPage(int direction) {
-        // В профиле свайп листает вкладки, на краях — разделы.
-        if ((this.page == 6 && this.openProfile == null && !this.friendsOpen) || isChatsPage()) {
-            int next = (isChatsPage() ? PROFILE_CHATS : this.feedSection) + direction;
-            if (next == PROFILE_ALBUM) {
-                // Раздела «Альбом» больше нет — перешагиваем через него.
-                next += direction;
+        int current = currentNavServer();
+        if (current == NAV_CHATS && this.page == 0) {
+            if (direction > 0 && this.chatFilter != 2) {
+                selectHeaderFilter(2);
+                return;
             }
-            if (next >= 0 && next < PROFILE_SECTIONS.length) {
-                selectProfileTab(next);
+            if (direction < 0 && this.chatFilter == 2) {
+                selectHeaderFilter(0);
                 return;
             }
         }
-        selectAllChatsTab(adjacentChatsTab(direction));
+        final List<NavCheck> checks = new ArrayList<>();
+        final List<Runnable> opens = new ArrayList<>();
+        buildChannels(current, new ChannelSink() {
+            @Override
+            public void group(String label) {
+            }
+
+            @Override
+            public void channel(String glyph, String label, NavCheck active, Runnable open) {
+                checks.add(active);
+                opens.add(open);
+            }
+        });
+        if (current != NAV_CALLS && checks.size() > 1) {
+            int active = -1;
+            for (int i = 0; i < checks.size(); i++) {
+                if (checks.get(i).active()) {
+                    active = i;
+                    break;
+                }
+            }
+            int next = active + direction;
+            if (active >= 0 && next >= 0 && next < opens.size()) {
+                opens.get(next).run();
+                return;
+            }
+        }
+        int slot = -1;
+        for (int i = 0; i < DOCK.length; i++) {
+            if (DOCK[i] == current) {
+                slot = i;
+                break;
+            }
+        }
+        int target = slot + direction;
+        if (slot >= 0 && target >= 0 && target < DOCK.length) {
+            openNavServer(DOCK[target]);
+        }
     }
 
     private void selectHeaderFilter(int filter) {
