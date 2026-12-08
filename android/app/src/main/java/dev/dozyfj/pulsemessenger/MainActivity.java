@@ -186,6 +186,7 @@ public final class MainActivity extends Activity {
     private View pulseBrand;
     private ImageView settingsButton;
     private TextView brandText;
+    private FrameLayout headerAvatar;
     // Нижний док: 5 разделов. Контакты и архив — в меню-бургере,
     // уведомления и настройки — в шапке.
     // «Клипы» скрыты (страница 5 осталась в коде, вернём, когда будет сервер для видео).
@@ -760,6 +761,21 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams notificationParams = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
         headingRow.addView(this.notificationsButton, notificationParams);
         headingRow.addView(this.searchButton, searchParams);
+        // Справа — своя аватарка (как в YouTube/Gmail), нажатие открывает профиль.
+        this.headerAvatar = new FrameLayout(this);
+        this.headerAvatar.setClipToOutline(true);
+        GradientDrawable avatarShape = new GradientDrawable();
+        avatarShape.setShape(GradientDrawable.OVAL);
+        avatarShape.setColor(containerHigh());
+        this.headerAvatar.setBackground(avatarShape);
+        this.headerAvatar.setContentDescription("Мой профиль");
+        this.headerAvatar.setFocusable(true);
+        this.headerAvatar.setOnClickListener(v -> openMainWall());
+        pop(this.headerAvatar, 0.88f);
+        LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(34.0f), dp(34.0f));
+        avatarParams.setMarginStart(dp(6.0f));
+        avatarParams.setMarginEnd(dp(6.0f));
+        headingRow.addView(this.headerAvatar, avatarParams);
         this.settingsButton = new ImageView(this);
         this.settingsButton.setBackground(headerRipple());
         this.settingsButton.setPadding(dp(10.0f), dp(10.0f), dp(10.0f), dp(10.0f));
@@ -6131,8 +6147,12 @@ public final class MainActivity extends Activity {
         }
         this.headerTitle.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.status.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
-        this.notificationsButton.setVisibility(chatHeader ? View.VISIBLE : View.GONE);
-        this.searchButton.setVisibility(chatHeader ? View.VISIBLE : View.GONE);
+        this.notificationsButton.setVisibility(View.GONE); // уведомления — в бургере
+        this.searchButton.setVisibility(View.GONE); // поиск — плашкой в чатах
+        this.headerAvatar.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
+        if (mainHeader) {
+            showProfilePhoto(this.headerAvatar, wallProfileKey(), initialOf(user()), 14, ink());
+        }
         this.settingsButton.setVisibility(View.GONE); // настройки — в меню-бургере
         this.headerBack.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.headerAction.setVisibility(View.GONE); // синхронизация идёт сама
