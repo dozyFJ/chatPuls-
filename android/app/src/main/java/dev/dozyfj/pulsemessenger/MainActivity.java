@@ -1709,6 +1709,13 @@ public final class MainActivity extends Activity {
                 return;
             }
         }
+        if (current == NAV_COMMUNITIES && this.page == 4) {
+            int next = this.communityCategory + direction;
+            if (next >= -1 && next < COMMUNITY_CATEGORIES.length) {
+                selectCommunityCategory(next);
+                return;
+            }
+        }
         final List<NavCheck> checks = new ArrayList<>();
         final List<Runnable> opens = new ArrayList<>();
         buildChannels(current, new ChannelSink() {
@@ -2223,11 +2230,8 @@ public final class MainActivity extends Activity {
                 break;
             case NAV_COMMUNITIES:
                 sink.group("Сообщества");
-                sink.channel("#", "Все", () -> this.page == 4 && this.communityCategory < 0, () -> selectCommunityCategory(-1));
-                for (int c = 0; c < COMMUNITY_CATEGORIES.length; c++) {
-                    final int category = c;
-                    sink.channel("#", COMMUNITY_CATEGORIES[c], () -> this.page == 4 && this.communityCategory == category, () -> selectCommunityCategory(category));
-                }
+                // Категории — вкладками под плашкой поиска (addCommunityTabs), не в полосе под шапкой.
+                sink.channel("#", "Все", () -> this.page == 4, () -> selectCommunityCategory(-1));
                 break;
             case NAV_CLIPS:
                 sink.group("Клипы");
@@ -4746,12 +4750,42 @@ public final class MainActivity extends Activity {
     private void showCommunities() {
         // Данных о сообществах пока нет (нет API) — список пуст. Когда появится, во «Всех»
         // выводим разделы communitySection(...) по каждой категории, в категории — только её.
+        // Вёрстка как в «Чатах»: плашка поиска, под ней вкладки категорий, ниже список.
+        addChatSearchPill();
+        addCommunityTabs();
         List<String> communities = Collections.emptyList();
         if (communities.isEmpty()) {
             String message = this.communityCategory < 0 ? "Сообществ пока нет."
                     : "В категории «" + COMMUNITY_CATEGORIES[this.communityCategory] + "» пока нет сообществ.";
             emptyState(this.content, R.drawable.ic_community_rail, message, null, null);
         }
+    }
+
+    private void addCommunityTabs() {
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.setBackground(tabDivider());
+        LinearLayout row = new LinearLayout(this);
+        strip.addView(row, new FrameLayout.LayoutParams(-2, -2));
+        TextView selected = null;
+        for (int c = -1; c < COMMUNITY_CATEGORIES.length; c++) {
+            final int category = c;
+            boolean on = this.communityCategory == c;
+            TextView tab = tabLabel(c < 0 ? "Все" : COMMUNITY_CATEGORIES[c], on);
+            tab.setBackground(on ? tabUnderline() : null);
+            tab.setOnClickListener(v -> selectCommunityCategory(category));
+            row.addView(tab, new LinearLayout.LayoutParams(-2, dp(44.0f)));
+            if (on) {
+                selected = tab;
+            }
+        }
+        if (selected != null) {
+            final TextView target = selected;
+            strip.post(() -> strip.scrollTo(Math.max(0, target.getLeft() - dp(24.0f)), 0));
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(6.0f);
+        this.content.addView(strip, params);
     }
 
     private void selectCommunityCategory(int category) {
