@@ -188,7 +188,7 @@ public final class MainActivity extends Activity {
     private TextView headerMenuButton;
     private LinearLayout mainDock;
     private LinearLayout headerBar;
-    private ScrollView sideRailScroll;
+    private HorizontalScrollView sideRailScroll;
     private LinearLayout sideRail;
     private HorizontalScrollView channelStrip;
     private LinearLayout channelRow;
@@ -257,7 +257,7 @@ public final class MainActivity extends Activity {
         public void run() {
             MainActivity.this.sync();
             MainActivity.this.refreshHostControls();
-            MainActivity.this.updates.checkIfNeeded();
+            MainActivity.this.updates.checkIfStale(120_000L); // OTA: раз в 2 минуты, чтобы не упереться в лимит GitHub API (60 запросов в час)
             MainActivity.this.handler.postDelayed(this, 6000L);
         }
     };
@@ -775,14 +775,15 @@ public final class MainActivity extends Activity {
         LinearLayout mainRow = new LinearLayout(this);
         mainRow.setBaselineAligned(false);
         column.addView(mainRow, new LinearLayout.LayoutParams(-1, 0, 1.0f));
-        this.sideRailScroll = new ScrollView(this);
-        this.sideRailScroll.setVerticalScrollBarEnabled(false);
-        this.sideRailScroll.setBackgroundColor(containerLow());
-        this.sideRail = column();
-        this.sideRail.setGravity(Gravity.CENTER_HORIZONTAL);
-        this.sideRail.setPadding(0, dp(10.0f), 0, dp(10.0f));
+        // Разделы — нижний док в один ряд (иконки в скруглённых квадратах), без серой подложки.
+        this.sideRailScroll = new HorizontalScrollView(this);
+        this.sideRailScroll.setHorizontalScrollBarEnabled(false);
+        this.sideRailScroll.setFillViewport(true);
+        this.sideRailScroll.setBackground(barSurface(surfaceColor(), Gravity.TOP));
+        this.sideRail = new LinearLayout(this);
+        this.sideRail.setGravity(Gravity.CENTER);
+        this.sideRail.setPadding(dp(6.0f), dp(6.0f), dp(6.0f), dp(6.0f));
         this.sideRailScroll.addView(this.sideRail, new FrameLayout.LayoutParams(-1, -2));
-        mainRow.addView(this.sideRailScroll, new LinearLayout.LayoutParams(dp(72.0f), -1));
         LinearLayout rightColumn = column();
         mainRow.addView(rightColumn, new LinearLayout.LayoutParams(0, -1, 1.0f));
         // Pill Tab Bar подразделов: дорожка, по которой переезжает акцентная пилюля.
@@ -809,10 +810,10 @@ public final class MainActivity extends Activity {
         this.rightNav.setGravity(Gravity.CENTER_VERTICAL);
         this.rightNav.setPadding(dp(10.0f), dp(6.0f), dp(10.0f), dp(6.0f));
         this.rightNav.setBackground(barSurface(container(), Gravity.TOP));
-        // Пилюли подразделов — внизу правой части (вместо дубля разделов из колонки слева).
-        this.channelStrip.setPadding(dp(10.0f), dp(8.0f), dp(10.0f), dp(8.0f));
-        this.channelStrip.setBackground(barSurface(container(), Gravity.TOP));
-        rightColumn.addView(this.channelStrip, new LinearLayout.LayoutParams(-1, -2));
+        // Пилюли подразделов — сверху содержимого, без серой полосы.
+        this.channelStrip.setPadding(dp(12.0f), dp(8.0f), dp(12.0f), dp(4.0f));
+        this.channelStrip.setBackground(null);
+        rightColumn.addView(this.channelStrip, 0, new LinearLayout.LayoutParams(-1, -2));
         this.rightNav.setVisibility(View.GONE);
         this.scroll = new ScrollView(this);
         this.scroll.setFillViewport(true);
@@ -896,6 +897,7 @@ public final class MainActivity extends Activity {
         addDockTab("Звонки", () -> selectAllChatsTab(6));
         this.mainDock.setVisibility(View.GONE);
         column.addView(this.mainDock, new LinearLayout.LayoutParams(-1, -2));
+        column.addView(this.sideRailScroll, new LinearLayout.LayoutParams(-1, -2));
         buildFeedDrawer(frameLayout, surfaceColor());
     }
 
@@ -2002,6 +2004,9 @@ public final class MainActivity extends Activity {
         }
         int current = currentNavServer();
         this.sideRail.removeAllViews();
+        // Все разделы стараются уместиться в один ряд; если экран узкий — док прокручивается.
+        int dockWidth = getResources().getDisplayMetrics().widthPixels - dp(12.0f) - dp(6.0f);
+        final int dockItemWidth = Math.max(dp(44.0f), Math.min(dp(60.0f), dockWidth / NAV_TITLES.length));
         for (int i = 0; i < NAV_TITLES.length; i++) {
             final int server = i;
             boolean selected = server == current;
@@ -2010,10 +2015,6 @@ public final class MainActivity extends Activity {
             item.setTooltipText(NAV_TITLES[i]);
             item.setFocusable(true);
             item.setOnClickListener(v -> openNavServer(server));
-            View marker = new View(this);
-            marker.setBackground(surface(ink(), 3, 0));
-            marker.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
-            item.addView(marker, new FrameLayout.LayoutParams(dp(4.0f), dp(32.0f), Gravity.LEFT | Gravity.CENTER_VERTICAL));
             FrameLayout bubble = new FrameLayout(this);
             bubble.setBackground(selected ? accentPill(14) : glass(14));
             int tint = selected ? onAccent() : ink();
@@ -2027,15 +2028,16 @@ public final class MainActivity extends Activity {
                 glyph.setGravity(Gravity.CENTER);
                 bubble.addView(glyph, new FrameLayout.LayoutParams(-1, -1));
             }
-            item.addView(bubble, new FrameLayout.LayoutParams(dp(48.0f), dp(48.0f), Gravity.CENTER));
+            int bubbleSize = Math.min(dp(46.0f), dockItemWidth - dp(4.0f));
+            item.addView(bubble, new FrameLayout.LayoutParams(bubbleSize, bubbleSize, Gravity.CENTER));
             if (i == 1) {
                 View line = new View(this);
                 line.setBackgroundColor(surfaceOutline());
-                LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(dp(30.0f), dp(2.0f));
-                lineParams.setMargins(0, dp(4.0f), 0, dp(4.0f));
+                LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(dp(2.0f), dp(28.0f));
+                lineParams.setMargins(dp(2.0f), 0, dp(2.0f), 0);
                 this.sideRail.addView(line, lineParams);
             }
-            this.sideRail.addView(item, new LinearLayout.LayoutParams(-1, dp(58.0f)));
+            this.sideRail.addView(item, new LinearLayout.LayoutParams(dockItemWidth, dp(54.0f)));
         }
         if (current == NAV_CALLS) {
             return; // У звонков свои фильтры над списком.
