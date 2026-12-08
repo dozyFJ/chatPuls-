@@ -1484,13 +1484,7 @@ public final class MainActivity extends Activity {
         LinearLayout badge = new LinearLayout(this);
         badge.setGravity(Gravity.CENTER);
         badge.setContentDescription("chatPuls");
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(R.drawable.ic_pulse_mark);
-        icon.setImageTintList(ColorStateList.valueOf(accent()));
-        icon.setImportantForAccessibility(2);
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(24.0f), dp(24.0f));
-        iconParams.setMarginEnd(dp(6.0f));
-        badge.addView(icon, iconParams);
+        // Лого — только текст «chatPuls», без значка.
         TextView wordmark = text("chatPuls", 19, headerInk(), true);
         wordmark.setLetterSpacing(-0.01f);
         badge.addView(wordmark);
