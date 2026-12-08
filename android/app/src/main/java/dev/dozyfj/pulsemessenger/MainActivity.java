@@ -2366,7 +2366,7 @@ public final class MainActivity extends Activity {
         final int[] count = {0};
         final TextView[] activeTab = {null};
         // В профиле вкладки — пилюлями (заливка), в остальных разделах — с полоской под текстом.
-        final boolean pills = current == NAV_PROFILE;
+        final boolean pills = false; // во всех разделах — полоска под текстом (в профиле пилюли пользователь отменил)
         this.channelStrip.setBackground(pills ? null : tabDivider());
         this.channelStrip.setPadding(dp(pills ? 14.0f : 6.0f), dp(pills ? 10.0f : 2.0f), dp(pills ? 14.0f : 6.0f), dp(pills ? 4.0f : 0.0f));
         buildChannels(current, new ChannelSink() {
