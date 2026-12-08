@@ -330,6 +330,9 @@ public final class MainActivity extends Activity {
         });
         this.updates = UpdateManager.get(this);
         this.phoneHost = PhoneHost.get(this);
+        if (PhoneHost.wanted(this) && this.phoneHost.phase() == PhoneHost.Phase.STOPPED) {
+            this.phoneHost.start(); // после OTA-обновления процесс был убит — поднимаем сервер снова
+        }
         if (bundle != null) {
             boolean z = true;
             this.feedSection = bundle.getInt("feedSection", PROFILE_FEED);

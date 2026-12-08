@@ -93,10 +93,11 @@ public final class PhoneServerService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || !STOP.equals(intent.getAction())) {
-            return 2;
+            return START_STICKY; // если система убьёт процесс — сервер поднимется сам
         }
+        PhoneHost.setWanted(this, false);
         stopSelf();
-        return 2;
+        return START_NOT_STICKY;
     }
 
     @Override

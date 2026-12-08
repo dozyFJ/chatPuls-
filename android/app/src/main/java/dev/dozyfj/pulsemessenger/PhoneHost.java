@@ -68,7 +68,17 @@ final class PhoneHost {
         }
     }
 
+    /** Хочет ли пользователь, чтобы сервер работал (переживает обновление и перезагрузку). */
+    static boolean wanted(Context context) {
+        return context.getSharedPreferences("phone_host", Context.MODE_PRIVATE).getBoolean("wanted", false);
+    }
+
+    static void setWanted(Context context, boolean wanted) {
+        context.getSharedPreferences("phone_host", Context.MODE_PRIVATE).edit().putBoolean("wanted", wanted).apply();
+    }
+
     void start() {
+        setWanted(this.context, true);
         if (this.phase == Phase.STOPPED || this.phase == Phase.ERROR) {
             this.phase = Phase.STARTING;
             changed();
@@ -82,6 +92,7 @@ final class PhoneHost {
     }
 
     void stop() {
+        setWanted(this.context, false);
         if (this.phase == Phase.RUNNING || this.phase == Phase.STARTING) {
             this.phase = Phase.STOPPING;
             changed();
