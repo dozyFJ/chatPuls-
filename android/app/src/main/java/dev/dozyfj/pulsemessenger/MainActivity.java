@@ -3671,13 +3671,34 @@ public final class MainActivity extends Activity {
         showSheet(sheet, card);
     }
 
+    private void feedSection(LinearLayout list, String title, JSONArray posts) {
+        if (posts.length() == 0) {
+            return;
+        }
+        TextView header = text(title + "  ·  " + posts.length(), 13, muted(), true);
+        header.setPadding(dp(4.0f), dp(6.0f), 0, dp(6.0f));
+        list.addView(header);
+        showPosts(list, posts, null);
+    }
+
     private void showServerFeed() {
         final LinearLayout list = column();
         this.content.addView(list, new LinearLayout.LayoutParams(-1, -2));
         newCard(list).addView(text("Загрузка ленты…", 14, muted(), false));
         serverCall("/v1/feed", null, result -> {
             list.removeAllViews();
-            showPosts(list, result.optJSONArray("posts"), null); // пустую ленту не показываем — сверху галерея
+            // Под галереей — разделы, как в звонках: мои записи и записи друзей/подписок.
+            JSONArray posts = result.optJSONArray("posts");
+            JSONArray mine = new JSONArray();
+            JSONArray others = new JSONArray();
+            for (int i = 0; posts != null && i < posts.length(); i++) {
+                JSONObject post = posts.optJSONObject(i);
+                if (post != null) {
+                    (post.optString("author").equals(user()) ? mine : others).put(post);
+                }
+            }
+            feedSection(list, "Мои записи", mine);
+            feedSection(list, "Друзья и подписки", others);
         }, () -> {
             list.removeAllViews();
             newCard(list).addView(text("Нет связи с сервером", 14, muted(), false));
@@ -4033,10 +4054,13 @@ public final class MainActivity extends Activity {
         ImageView plus = new ImageView(this);
         plus.setImageResource(R.drawable.ic_archive);
         plus.setImageTintList(ColorStateList.valueOf(accent()));
-        add.addView(plus, new LinearLayout.LayoutParams(dp(28.0f), dp(28.0f)));
+        LinearLayout.LayoutParams plusParams = new LinearLayout.LayoutParams(dp(28.0f), dp(28.0f));
+        plusParams.gravity = Gravity.CENTER_HORIZONTAL;
+        add.addView(plus, plusParams);
         TextView addLabel = text("Новая папка", 13, accent(), true);
         addLabel.setPadding(0, dp(8.0f), 0, 0);
-        add.addView(addLabel);
+        addLabel.setGravity(Gravity.CENTER);
+        add.addView(addLabel, new LinearLayout.LayoutParams(-2, -2));
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(120.0f), dp(150.0f));
         addParams.setMarginStart(dp(10.0f));
         row.addView(add, addParams);
