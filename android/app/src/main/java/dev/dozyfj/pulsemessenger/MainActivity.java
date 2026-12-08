@@ -698,18 +698,18 @@ public final class MainActivity extends Activity {
         headingRow.setGravity(Gravity.CENTER_VERTICAL);
         // Узкая шапка как в YouTube: слева значок и название, справа уведомления и поиск.
         headingRow.setMinimumHeight(dp(48.0f));
-        int headerInset = dp(getResources().getConfiguration().screenWidthDp >= 360 ? 14.0f : 10.0f);
-        headingRow.setPadding(headerInset, dp(2.0f), dp(6.0f), dp(2.0f));
+        headingRow.setPadding(dp(4.0f), dp(2.0f), dp(6.0f), dp(2.0f));
         FrameLayout headerLine = new FrameLayout(this);
         column2.addView(headerLine, new LinearLayout.LayoutParams(-1, -2));
         headerLine.addView(headingRow, new FrameLayout.LayoutParams(-1, -2));
         this.pulseBrand = buildPulseBrand();
         this.headerBack = iconOnly(headerControl(""), R.drawable.ic_back, 22, headerInk());
         headingRow.addView(this.headerBack, new LinearLayout.LayoutParams(dp(40.0f), dp(40.0f)));
-        this.headerMenuButton = headerControl("☰");
+        // Бургер слева, как в YouTube/Telegram: профиль, контакты, архив, уведомления, настройки.
+        this.headerMenuButton = iconOnly(headerControl(""), R.drawable.ic_menu, 22, headerInk());
         this.headerMenuButton.setContentDescription("Меню");
         this.headerMenuButton.setTooltipText("Меню");
-        this.headerMenuButton.setOnClickListener(v -> showFeedDrawer(true));
+        this.headerMenuButton.setOnClickListener(v -> showMainMenu());
         headingRow.addView(this.headerMenuButton, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
         headingRow.addView(this.pulseBrand, new LinearLayout.LayoutParams(-2, dp(40.0f)));
         this.settingsTabs = buildSettingsTabs(headingRow);
@@ -1099,6 +1099,85 @@ public final class MainActivity extends Activity {
             return false;
         }
         return true;
+    }
+
+    /** Боковое меню из бургера в шапке. */
+    private void showMainMenu() {
+        final Dialog menu = new Dialog(this);
+        menu.requestWindowFeature(1);
+        LinearLayout panel = column();
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(containerLow());
+        float r = dp(24.0f);
+        shape.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
+        panel.setBackground(shape);
+        panel.setPadding(dp(12.0f), dp(28.0f), dp(12.0f), dp(16.0f));
+        LinearLayout me = new LinearLayout(this);
+        me.setGravity(Gravity.CENTER_VERTICAL);
+        me.setPadding(dp(12.0f), 0, dp(12.0f), dp(18.0f));
+        FrameLayout avatar = new FrameLayout(this);
+        avatar.setClipToOutline(true);
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(containerHigh());
+        avatar.setBackground(round);
+        showProfilePhoto(avatar, wallProfileKey(), initialOf(user()), 22, ink());
+        me.addView(avatar, new LinearLayout.LayoutParams(dp(56.0f), dp(56.0f)));
+        LinearLayout names = column();
+        names.setPadding(dp(14.0f), 0, 0, 0);
+        names.addView(text(user().isEmpty() ? "chatPuls" : user(), 17, ink(), true));
+        names.addView(text(onlineAccount() ? "chatId · на сервере" : "chatId · на телефоне", 12, muted(), false));
+        me.addView(names, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        panel.addView(me);
+        View line = new View(this);
+        line.setBackgroundColor(surfaceOutline());
+        LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, dp(1.0f));
+        lineParams.bottomMargin = dp(8.0f);
+        panel.addView(line, lineParams);
+        addMainMenuItem(panel, menu, R.drawable.ic_feed_profile, "Мой профиль", this::openMainWall);
+        addMainMenuItem(panel, menu, R.drawable.ic_contacts, "Контакты", () -> selectAllChatsTab(4));
+        addMainMenuItem(panel, menu, R.drawable.ic_archive, "Архив", () -> {
+            showMainMessages();
+            selectHeaderFilter(2);
+        });
+        addMainMenuItem(panel, menu, R.drawable.ic_notification_bell, "Уведомления", () -> showDrawer(true, true));
+        addMainMenuItem(panel, menu, R.drawable.ic_settings, "Настройки", () -> openPage(2));
+        ScrollView scroller = new ScrollView(this);
+        scroller.addView(panel, new FrameLayout.LayoutParams(-1, -2));
+        scroller.setFillViewport(true);
+        scroller.setBackground(shape);
+        menu.setContentView(scroller);
+        android.view.Window window = menu.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(0));
+            window.setGravity(Gravity.START | Gravity.FILL_VERTICAL);
+            window.setLayout(Math.min(dp(300.0f), getResources().getDisplayMetrics().widthPixels * 4 / 5), -1);
+            window.setWindowAnimations(android.R.style.Animation_Translucent);
+        }
+        menu.show();
+        scroller.setTranslationX(-dp(300.0f));
+        scroller.animate().translationX(0).setDuration(220L).start();
+    }
+
+    private void addMainMenuItem(LinearLayout panel, Dialog menu, int icon, String label, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14.0f), 0, dp(14.0f), 0);
+        row.setFocusable(true);
+        row.setContentDescription(label);
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), null, surface(0xFFFFFFFF, 26, 0)));
+        ImageView picture = new ImageView(this);
+        picture.setImageResource(icon);
+        picture.setImageTintList(ColorStateList.valueOf(ink()));
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(22.0f), dp(22.0f));
+        iconParams.setMarginEnd(dp(16.0f));
+        row.addView(picture, iconParams);
+        row.addView(text(label, 15, ink(), true), new LinearLayout.LayoutParams(0, -2, 1.0f));
+        row.setOnClickListener(v -> {
+            menu.dismiss();
+            action.run();
+        });
+        panel.addView(row, new LinearLayout.LayoutParams(-1, dp(52.0f)));
     }
 
     private void openMainWall() {
@@ -5564,13 +5643,13 @@ public final class MainActivity extends Activity {
         }
         boolean chatHeader = this.peer == null;
         boolean mainHeader = chatHeader && !this.searchMode;
-        this.headerMenuButton.setVisibility(View.GONE);
+        this.headerMenuButton.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
         this.pulseBrand.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
         this.headerTitle.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.status.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.notificationsButton.setVisibility(chatHeader ? View.VISIBLE : View.GONE);
         this.searchButton.setVisibility(chatHeader ? View.VISIBLE : View.GONE);
-        this.settingsButton.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
+        this.settingsButton.setVisibility(View.GONE); // настройки — в меню-бургере
         this.headerBack.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.headerAction.setVisibility(View.GONE); // синхронизация идёт сама
         this.audioCallButton.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
