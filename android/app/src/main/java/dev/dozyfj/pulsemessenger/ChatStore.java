@@ -232,6 +232,18 @@ final class ChatStore extends SQLiteOpenHelper {
         return result;
     }
 
+    /** Непрочитанные входящие по собеседникам (только не в архиве). */
+    java.util.Map<String, Integer> unreadByPeer(String owner, String user) {
+        java.util.Map<String, Integer> result = new java.util.HashMap<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT m.sender, COUNT(*) FROM messages m JOIN chats ON chats.owner = m.owner AND chats.peer = m.sender"
+                + " WHERE m.owner = ? AND m.recipient = ? AND m.unread = 1 AND chats.archived = 0 GROUP BY m.sender", new String[]{owner, user})) {
+            while (c.moveToNext()) {
+                result.put(c.getString(0), c.getInt(1));
+            }
+        }
+        return result;
+    }
+
     void markRead(String owner, String user, String peer, long throughSequence) {
         ContentValues values = new ContentValues();
         values.put("unread", 0);

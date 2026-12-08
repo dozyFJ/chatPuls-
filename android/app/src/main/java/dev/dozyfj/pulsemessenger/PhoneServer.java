@@ -56,8 +56,15 @@ final class PhoneServer implements AutoCloseable {
                         socket.close();
                     }
                 } catch (IOException e2) {
-                    if (!this.listener.isClosed()) {
-                        close();
+                    // Одно сорвавшееся подключение не должно выключать весь сервер.
+                    if (this.listener.isClosed()) {
+                        break;
+                    }
+                    try {
+                        Thread.sleep(200L);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        break;
                     }
                 }
             }

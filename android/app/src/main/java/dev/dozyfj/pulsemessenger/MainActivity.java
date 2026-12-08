@@ -185,21 +185,16 @@ public final class MainActivity extends Activity {
     private boolean pullingRefresh;
     private View pulseBrand;
     private ImageView settingsButton;
-    // Уведомления и настройки живут в шапке, поэтому в нижнем доке их нет.
-    private static final int DOCK_COUNT = 7;
-    private FrameLayout profileShortcut;
+    // Нижний док: 5 разделов. Контакты и каналы — пилюли внутри «Чатов»,
+    // уведомления и настройки — в шапке.
+    private static final int[] DOCK = {1 /* Чаты */, 3 /* Звонки */, 5 /* Сообщества */, 6 /* Клипы */, 0 /* Профиль */};
     private TextView headerMenuButton;
-    private LinearLayout mainDock;
     private LinearLayout headerBar;
     private HorizontalScrollView sideRailScroll;
     private LinearLayout sideRail;
     private HorizontalScrollView channelStrip;
     private LinearLayout channelRow;
     private SlidingTabs channelTabs;
-    private LinearLayout rightNav;
-    private static final String[] RIGHT_NAV_TITLES = {"Чаты", "Контакты", "Звонки", "Профиль"};
-    private static final int[] RIGHT_NAV_ICONS = {R.drawable.ic_pulse_mark, R.drawable.ic_profile_edit, R.drawable.ic_audio_call, R.drawable.ic_feed_profile};
-    private static final int[] RIGHT_NAV_SERVERS = {1, 2, 3, 0};
     private TextView menuFab;
     private File recordingFile;
     private String requestedVoicePeer;
@@ -521,7 +516,7 @@ public final class MainActivity extends Activity {
     // ---- Палитра Material 3: сине-пурпурный акцент, сплошные тональные поверхности (без стекла) ----
 
     public int ink() {
-        return this.dark ? 0xFFE5E1EC : 0xFF1B1B23;
+        return this.dark ? 0xFFDEE4DF : 0xFF171D1A;
     }
 
     /** primary: сине-пурпурный. */
@@ -530,36 +525,36 @@ public final class MainActivity extends Activity {
     }
 
     private int onAccent() {
-        return this.dark ? 0xFF23208F : 0xFFFFFFFF;
+        return this.dark ? 0xFF003825 : 0xFFFFFFFF;
     }
 
     private int primaryContainer() {
-        return this.dark ? 0xFF3C3AA6 : 0xFFE2DFFF;
+        return this.dark ? 0xFF005236 : 0xFFA7F3D0;
     }
 
     private int onPrimaryContainer() {
-        return this.dark ? 0xFFE2DFFF : 0xFF110C6E;
+        return this.dark ? 0xFFA7F3D0 : 0xFF002114;
     }
 
     private int secondaryContainer() {
-        return this.dark ? 0xFF464559 : 0xFFE3E0F9;
+        return this.dark ? 0xFF2F4A3D : 0xFFCFE9DB;
     }
 
     /** Фон экрана (surface). */
     private int surfaceColor() {
-        return this.dark ? 0xFF131318 : 0xFFFCF8FF;
+        return this.dark ? 0xFF0F1512 : 0xFFF5FBF7;
     }
 
     private int containerLow() {
-        return this.dark ? 0xFF1B1B21 : 0xFFF6F2FC;
+        return this.dark ? 0xFF171D1A : 0xFFEFF5F1;
     }
 
     private int container() {
-        return this.dark ? 0xFF1F1F26 : 0xFFF0ECF6;
+        return this.dark ? 0xFF1B211E : 0xFFE9EFEB;
     }
 
     private int containerHigh() {
-        return this.dark ? 0xFF2A2930 : 0xFFEAE7F1;
+        return this.dark ? 0xFF252B28 : 0xFFE3EAE5;
     }
 
     private GradientDrawable surface(int fill, int radius, int outline) {
@@ -585,7 +580,7 @@ public final class MainActivity extends Activity {
     }
 
     private int muted() {
-        return this.dark ? 0xFFC8C5D3 : 0xFF474652;
+        return this.dark ? 0xFFBFC9C2 : 0xFF404943;
     }
 
     private int headerInk() {
@@ -605,7 +600,7 @@ public final class MainActivity extends Activity {
 
     /** outlineVariant: тонкие разделители и контуры. */
     private int surfaceOutline() {
-        return this.dark ? 0xFF47464F : 0xFFC8C5D3;
+        return this.dark ? 0xFF404943 : 0xFFBFC9C2;
     }
 
     private GradientDrawable card() {
@@ -780,7 +775,7 @@ public final class MainActivity extends Activity {
         this.headerAction = headerControl("↻");
         headingRow.addView(this.headerAction, new LinearLayout.LayoutParams(dp(38.0f), dp(40.0f)));
         buildSearchPanel(headerLine);
-        // Главный экран как в Discord: слева колонка разделов, справа — их содержимое.
+        // Главный экран: содержимое раздела, под ним — нижний док разделов.
         LinearLayout mainRow = new LinearLayout(this);
         mainRow.setBaselineAligned(false);
         column.addView(mainRow, new LinearLayout.LayoutParams(-1, 0, 1.0f));
@@ -814,16 +809,10 @@ public final class MainActivity extends Activity {
         FrameLayout body = new FrameLayout(this);
         this.body = body;
         rightColumn.addView(body, new LinearLayout.LayoutParams(-1, 0, 1.0f));
-        // Нижний навбар правой части: Чаты, Контакты, Звонки, Профиль — иконки в скруглённых квадратах.
-        this.rightNav = new LinearLayout(this);
-        this.rightNav.setGravity(Gravity.CENTER_VERTICAL);
-        this.rightNav.setPadding(dp(10.0f), dp(6.0f), dp(10.0f), dp(6.0f));
-        this.rightNav.setBackground(barSurface(container(), Gravity.TOP));
         // Пилюли подразделов — сверху содержимого, без серой полосы.
         this.channelStrip.setPadding(dp(12.0f), dp(8.0f), dp(12.0f), dp(4.0f));
         this.channelStrip.setBackground(null);
         rightColumn.addView(this.channelStrip, 0, new LinearLayout.LayoutParams(-1, -2));
-        this.rightNav.setVisibility(View.GONE);
         this.scroll = new ScrollView(this);
         this.scroll.setFillViewport(true);
         body.addView(this.scroll, new FrameLayout.LayoutParams(-1, -1));
@@ -892,20 +881,6 @@ public final class MainActivity extends Activity {
         body.addView(this.menuFab, fabMenuParams);
         this.compose = column();
         column.addView(this.compose, new LinearLayout.LayoutParams(-1, -2));
-        this.mainDock = new LinearLayout(this);
-        this.mainDock.setPadding(dp(8.0f), dp(4.0f), dp(8.0f), dp(4.0f));
-        this.mainDock.setBackground(barSurface(container(), Gravity.TOP));
-        this.profileShortcut = new FrameLayout(this);
-        this.profileShortcut.setContentDescription("Профиль");
-        this.profileShortcut.setTooltipText("Профиль");
-        this.profileShortcut.setFocusable(true);
-        this.profileShortcut.setOnClickListener(v -> openMainWall());
-        this.mainDock.addView(this.profileShortcut, new LinearLayout.LayoutParams(0, dp(44.0f), 1.0f));
-        addDockTab("Чаты", this::showMainMessages);
-        addDockTab("Контакты", () -> selectAllChatsTab(4));
-        addDockTab("Звонки", () -> selectAllChatsTab(6));
-        this.mainDock.setVisibility(View.GONE);
-        column.addView(this.mainDock, new LinearLayout.LayoutParams(-1, -2));
         column.addView(this.sideRailScroll, new LinearLayout.LayoutParams(-1, -2));
         buildFeedDrawer(frameLayout, surfaceColor());
     }
@@ -1140,43 +1115,6 @@ public final class MainActivity extends Activity {
             action.run();
             return true;
         });
-    }
-
-    private void addDockTab(String label, Runnable action) {
-        TextView tab = text(label, 13, ink(), true);
-        tab.setGravity(Gravity.CENTER);
-        tab.setFocusable(true);
-        tab.setOnClickListener(v -> action.run());
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(44.0f), 1.0f);
-        if (this.mainDock.getChildCount() > 0) {
-            params.setMarginStart(dp(4.0f));
-        }
-        this.mainDock.addView(tab, params);
-    }
-
-    private void renderDock() {
-        // Нижнего дока больше нет: все разделы — в навигаторе слева.
-        boolean visible = false;
-        this.mainDock.setVisibility(visible ? View.VISIBLE : View.GONE);
-        if (!visible) {
-            return;
-        }
-        int selected = isChatsPage() ? 1 : this.page == 1 ? 2 : this.page == 7 ? 3 : 0;
-        FrameLayout avatar = new FrameLayout(this);
-        showProfilePhoto(avatar, wallProfileKey(), "♙", 16, ink());
-        FrameLayout circle = storyCircle(avatar, hasStory(), false);
-        circle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        this.profileShortcut.removeAllViews();
-        this.profileShortcut.addView(circle, new FrameLayout.LayoutParams(dp(40.0f), dp(40.0f), Gravity.CENTER));
-        this.profileShortcut.setSelected(selected == 0);
-        this.profileShortcut.setBackground(selected == 0 ? glass(22) : null);
-        for (int i = 1; i < this.mainDock.getChildCount(); i++) {
-            TextView tab = (TextView) this.mainDock.getChildAt(i);
-            boolean active = i == selected;
-            tab.setSelected(active);
-            tab.setTextColor(active ? onAccent() : ink());
-            tab.setBackground(active ? accentPill(22) : glass(22));
-        }
     }
 
     private void render() {
@@ -1804,7 +1742,7 @@ public final class MainActivity extends Activity {
     // Лента, Альбом, Рекомендации и т. д. Открывается свайпом от левого края или кнопкой ☰.
 
     private static final String[] NAV_TITLES = {"Профиль", "Чаты", "Контакты", "Звонки", "Каналы", "Сообщества", "Клипы", "Уведомления", "Настройки"};
-    private static final int[] NAV_ICONS = {R.drawable.ic_feed_profile, R.drawable.ic_pulse_mark, R.drawable.ic_profile_edit,
+    private static final int[] NAV_ICONS = {R.drawable.ic_feed_profile, R.drawable.ic_pulse_mark, R.drawable.ic_contacts,
             R.drawable.ic_audio_call, R.drawable.ic_feed_channels, R.drawable.ic_community_rail, R.drawable.ic_video_call,
             R.drawable.ic_notification_bell, 0};
     private static final int NAV_PROFILE = 0;
@@ -1824,7 +1762,7 @@ public final class MainActivity extends Activity {
     private int currentNavServer() {
         switch (this.page) {
             case 1:
-                return NAV_CONTACTS;
+                return NAV_CHATS;
             case 2:
                 return NAV_SETTINGS;
             case 4:
@@ -1836,7 +1774,7 @@ public final class MainActivity extends Activity {
             case 7:
                 return NAV_CALLS;
             default:
-                return this.allChatsTab == 2 ? NAV_CHANNELS : this.allChatsTab == 3 ? NAV_COMMUNITIES : NAV_CHATS;
+                return this.allChatsTab == 3 ? NAV_COMMUNITIES : NAV_CHATS;
         }
     }
 
@@ -1935,13 +1873,11 @@ public final class MainActivity extends Activity {
             case NAV_CHATS:
                 sink.group("Личные сообщения");
                 sink.channel("#", "Все чаты", () -> isChatsPage() && !this.sectionArchive, this::showMainMessages);
+                sink.channel("#", "Каналы", () -> this.page == 0 && this.allChatsTab == 2, () -> selectAllChatsTab(2));
+                sink.channel("#", "Контакты", () -> this.page == 1, () -> selectAllChatsTab(4));
                 sink.channel("▤", "Архив", () -> isChatsPage() && this.sectionArchive, () -> {
                     showMainMessages();
                     setSectionArchive(true);
-                });
-                sink.channel("⌕", "Поиск", () -> false, () -> {
-                    showMainMessages();
-                    openSearch();
                 });
                 sink.channel("+", "Новый чат", () -> false, () -> {
                     showMainMessages();
@@ -2017,7 +1953,6 @@ public final class MainActivity extends Activity {
     private void renderSideRail(boolean visible) {
         this.sideRailScroll.setVisibility(visible ? View.VISIBLE : View.GONE);
         this.channelStrip.setVisibility(View.GONE);
-        this.rightNav.setVisibility(View.GONE);
         if (!visible) {
             return;
         }
@@ -2025,8 +1960,13 @@ public final class MainActivity extends Activity {
         this.sideRail.removeAllViews();
         // Все разделы стараются уместиться в один ряд; если экран узкий — док прокручивается.
         int dockWidth = getResources().getDisplayMetrics().widthPixels - dp(12.0f) - dp(6.0f);
-        final int dockItemWidth = Math.max(dp(44.0f), Math.min(dp(60.0f), dockWidth / DOCK_COUNT));
-        for (int i = 0; i < DOCK_COUNT; i++) {
+        final int dockItemWidth = Math.max(dp(44.0f), Math.min(dp(60.0f), dockWidth / DOCK.length));
+        int unreadTotal = 0;
+        for (int count : this.store.unreadByPeer(owner(), user()).values()) {
+            unreadTotal += count;
+        }
+        for (int slot = 0; slot < DOCK.length; slot++) {
+            final int i = DOCK[slot];
             final int server = i;
             boolean selected = server == current;
             FrameLayout item = new FrameLayout(this);
@@ -2049,12 +1989,18 @@ public final class MainActivity extends Activity {
             }
             int bubbleSize = Math.min(dp(46.0f), dockItemWidth - dp(4.0f));
             item.addView(bubble, new FrameLayout.LayoutParams(bubbleSize, bubbleSize, Gravity.CENTER));
-            if (i == 1) {
-                View line = new View(this);
-                line.setBackgroundColor(surfaceOutline());
-                LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(dp(2.0f), dp(28.0f));
-                lineParams.setMargins(dp(2.0f), 0, dp(2.0f), 0);
-                this.sideRail.addView(line, lineParams);
+            if (server == NAV_CHATS && unreadTotal > 0) {
+                TextView count = text(unreadTotal > 99 ? "99+" : String.valueOf(unreadTotal), 10, Color.WHITE, true);
+                count.setGravity(Gravity.CENTER);
+                count.setPadding(dp(5.0f), 0, dp(5.0f), 0);
+                GradientDrawable badge = surface(0xFFE5484D, 9, 0);
+                badge.setStroke(dp(2.0f), surfaceColor());
+                count.setBackground(badge);
+                count.setMinWidth(dp(18.0f));
+                FrameLayout.LayoutParams countParams = new FrameLayout.LayoutParams(-2, dp(18.0f), Gravity.TOP | Gravity.END);
+                countParams.setMargins(0, dp(2.0f), dp(2.0f), 0);
+                item.addView(count, countParams);
+                item.setContentDescription(NAV_TITLES[i] + ", непрочитанных: " + unreadTotal);
             }
             this.sideRail.addView(item, new LinearLayout.LayoutParams(dockItemWidth, dp(54.0f)));
         }
@@ -2100,32 +2046,6 @@ public final class MainActivity extends Activity {
         } else {
             this.channelTabs.bounds.setEmpty();
             this.channelTabs.invalidate();
-        }
-    }
-
-    private void renderRightNav(int current) {
-        this.rightNav.removeAllViews();
-        for (int i = 0; i < RIGHT_NAV_TITLES.length; i++) {
-            final int server = RIGHT_NAV_SERVERS[i];
-            boolean selected = server == current;
-            LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.VERTICAL);
-            item.setGravity(Gravity.CENTER);
-            item.setFocusable(true);
-            item.setContentDescription(RIGHT_NAV_TITLES[i]);
-            item.setOnClickListener(v -> openNavServer(server));
-            FrameLayout square = new FrameLayout(this);
-            square.setBackground(selected ? accentPill(12) : glass(12));
-            ImageView icon = new ImageView(this);
-            icon.setImageResource(RIGHT_NAV_ICONS[i]);
-            icon.setImageTintList(ColorStateList.valueOf(selected ? onAccent() : ink()));
-            square.addView(icon, new FrameLayout.LayoutParams(dp(20.0f), dp(20.0f), Gravity.CENTER));
-            item.addView(square, new LinearLayout.LayoutParams(dp(42.0f), dp(34.0f)));
-            TextView label = text(RIGHT_NAV_TITLES[i], 11, selected ? ink() : muted(), selected);
-            label.setGravity(Gravity.CENTER);
-            label.setSingleLine(true);
-            item.addView(label, new LinearLayout.LayoutParams(-2, -2));
-            this.rightNav.addView(item, new LinearLayout.LayoutParams(0, dp(54.0f), 1.0f));
         }
     }
 
@@ -2203,7 +2123,7 @@ public final class MainActivity extends Activity {
     private static final int STORY_PICKER = 45;
     private static final long STORY_LIFETIME = 24L * 60 * 60 * 1000;
     // Кольцо историй в цветах акцента: синий → пурпурный.
-    private static final int[] STORY_RING = {0xFF4F7BFF, 0xFF6A5CFF, 0xFF9B4DFF, 0xFF6A5CFF, 0xFF4F7BFF};
+    private static final int[] STORY_RING = {0xFF10B981, 0xFF14B8A6, 0xFF84CC16, 0xFF14B8A6, 0xFF10B981};
 
     private String storyKey() {
         return "story." + owner() + ".";
@@ -2397,9 +2317,10 @@ public final class MainActivity extends Activity {
         if (this.feedSection == PROFILE_ALBUM) {
             showAlbum();
         } else if (this.feedSection == PROFILE_RECS) {
+            // Кружки историй, как в Instagram, — в «Рекомендациях», а не в ленте.
+            showStories(this.content);
             showRecommendations();
         } else {
-            showStories(this.content);
             showMyWall(this.content, true);
             if (onlineAccount()) {
                 showPostComposer();
@@ -2675,6 +2596,32 @@ public final class MainActivity extends Activity {
     }
 
     /** Запрос к серверу в фоне; ответ приходит на главный поток, только если экран не сменился. */
+    /** Распаковывает фото из ответа сервера в фоне, чтобы лента не дёргалась при прокрутке. */
+    private void warmImages(Object node, int depth) {
+        if (node == null || depth > 4) {
+            return;
+        }
+        if (node instanceof JSONObject) {
+            JSONObject object = (JSONObject) node;
+            JSONArray names = object.names();
+            for (int i = 0; names != null && i < names.length(); i++) {
+                String name = names.optString(i);
+                Object value = object.opt(name);
+                if (value instanceof String && ((String) value).length() > 256
+                        && (name.equals("image") || name.equals("cover") || name.equals("avatar") || name.equals("photo"))) {
+                    decodeBase64((String) value, name);
+                } else {
+                    warmImages(value, depth + 1);
+                }
+            }
+        } else if (node instanceof JSONArray) {
+            JSONArray array = (JSONArray) node;
+            for (int i = 0; i < array.length() && i < 200; i++) {
+                warmImages(array.opt(i), depth + 1);
+            }
+        }
+    }
+
     private void serverCall(String path, JSONObject body, JsonCallback onResult, Runnable onError) {
         if (!onlineAccount()) {
             if (onError != null) {
@@ -2689,6 +2636,7 @@ public final class MainActivity extends Activity {
             JSONObject result = null;
             try {
                 result = new PulseApi(base, token).request(path, body);
+                warmImages(result, 0);
             } catch (Exception ignored) {
             }
             final JSONObject finalResult = result;
@@ -2700,6 +2648,9 @@ public final class MainActivity extends Activity {
                     onResult.accept(finalResult);
                 } else if (onError != null) {
                     onError.run();
+                } else if (body != null) {
+                    // Действие пользователя не прошло — не молчим.
+                    Toast.makeText(this, "Не получилось: нет связи с сервером", Toast.LENGTH_SHORT).show();
                 }
             });
         });
@@ -2724,7 +2675,8 @@ public final class MainActivity extends Activity {
         if (encoded == null || encoded.isEmpty()) {
             return null;
         }
-        String key = cacheKey + "#" + encoded.length() + ":" + encoded.hashCode();
+        // Ключ по содержимому: картинку можно заранее распаковать в фоне (см. warmImages).
+        String key = "b64#" + encoded.length() + ":" + encoded.hashCode();
         Bitmap cached = this.photoCache.get(key);
         if (cached != null) {
             return cached;
@@ -2783,7 +2735,12 @@ public final class MainActivity extends Activity {
                     body.put("cover", coverData);
                 }
                 new PulseApi(base, token).request("/v1/profile", body);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                this.handler.post(() -> {
+                    if (!isDestroyed()) {
+                        Toast.makeText(this, "Профиль сохранён на телефоне, но не отправлен на сервер", Toast.LENGTH_SHORT).show();
+                    }
+                });
             }
         });
     }
@@ -2912,7 +2869,7 @@ public final class MainActivity extends Activity {
         FrameLayout bar = new FrameLayout(this);
         bar.setBackground(surface(secondaryContainer(), 4, 0));
         View fill = new View(this);
-        GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF4F7BFF, 0xFF6A5CFF, 0xFF9B4DFF});
+        GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF10B981, 0xFF14B8A6, 0xFF84CC16});
         gradient.setCornerRadius(dp(4.0f));
         fill.setBackground(gradient);
         bar.addView(fill, new FrameLayout.LayoutParams(0, -1));
@@ -3132,7 +3089,7 @@ public final class MainActivity extends Activity {
                 cover.addView(picture, new FrameLayout.LayoutParams(-1, -1));
             } else {
                 cover.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, this.dark
-                        ? new int[]{0xFF2B2A7A, 0xFF3D2A6E, 0xFF1F1F26} : new int[]{0xFFE2DFFF, 0xFFEDDCFF, 0xFFDCE6FF}));
+                        ? new int[]{0xFF064E3B, 0xFF134E4A, 0xFF1B211E} : new int[]{0xFFA7F3D0, 0xFFD9F99D, 0xFFCCFBF1}));
             }
             card.addView(cover, new LinearLayout.LayoutParams(-1, dp(130.0f)));
             LinearLayout details = new LinearLayout(this);
@@ -3661,8 +3618,8 @@ public final class MainActivity extends Activity {
         LinearLayout card = column();
         if (coverImage != null) {
             card.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, this.dark
-                    ? new int[]{0x66131318, 0xF0131318}
-                    : new int[]{0x66FCF8FF, 0xF5FCF8FF}));
+                    ? new int[]{0x660F1512, 0xF00F1512}
+                    : new int[]{0x66F5FBF7, 0xF5F5FBF7}));
         }
         backdrop.addView(card, new FrameLayout.LayoutParams(-1, -2));
 
@@ -4087,6 +4044,7 @@ public final class MainActivity extends Activity {
             return;
         }
         Map<String, ChatStore.Message> latest = this.page == 0 ? this.store.latestMessages(owner(), user()) : Collections.emptyMap();
+        Map<String, Integer> unread = this.page == 0 ? this.store.unreadByPeer(owner(), user()) : Collections.emptyMap();
         for (final String name : names) {
             LinearLayout linearLayout = new LinearLayout(this);
             linearLayout.setGravity(Gravity.CENTER_VERTICAL);
@@ -4127,12 +4085,27 @@ public final class MainActivity extends Activity {
                 linearLayout3.addView(text);
             }
             column.addView(linearLayout3, new LinearLayout.LayoutParams(-1, -2));
+            int unreadCount = unread.getOrDefault(name, 0);
             if (preview != null) {
-                TextView excerpt = text(preview.text(), 13, muted(), false);
+                LinearLayout previewRow = new LinearLayout(this);
+                previewRow.setGravity(Gravity.CENTER_VERTICAL);
+                TextView excerpt = text(preview.text(), 13, unreadCount > 0 ? ink() : muted(), false);
                 excerpt.setSingleLine(true);
                 excerpt.setEllipsize(TextUtils.TruncateAt.END);
+                previewRow.addView(excerpt, new LinearLayout.LayoutParams(0, -2, 1.0f));
+                if (unreadCount > 0) {
+                    // Счётчик непрочитанных, как в Telegram.
+                    TextView count = text(unreadCount > 99 ? "99+" : String.valueOf(unreadCount), 11, onAccent(), true);
+                    count.setGravity(Gravity.CENTER);
+                    count.setPadding(dp(6.0f), 0, dp(6.0f), 0);
+                    count.setMinWidth(dp(20.0f));
+                    count.setBackground(accentPill(10));
+                    LinearLayout.LayoutParams countParams = new LinearLayout.LayoutParams(-2, dp(20.0f));
+                    countParams.setMarginStart(dp(6.0f));
+                    previewRow.addView(count, countParams);
+                }
                 i = -1;
-                column.addView(excerpt, new LinearLayout.LayoutParams(-1, -2));
+                column.addView(previewRow, new LinearLayout.LayoutParams(-1, -2));
             } else {
                 i = -1;
             }
@@ -4829,8 +4802,9 @@ public final class MainActivity extends Activity {
     }
 
     private void renderSectionTabs() {
-        updateSectionTabs(this.settingsTabs, this.settingsChoices, this.page == 2, this.settingsTab);
-        updateSectionTabs(this.clipsTabs, this.clipsChoices, this.page == 5, this.clipRecommendations ? 1 : 0);
+        // Вкладки настроек и клипов уже есть пилюлями над содержимым — в шапке их не дублируем.
+        updateSectionTabs(this.settingsTabs, this.settingsChoices, false, this.settingsTab);
+        updateSectionTabs(this.clipsTabs, this.clipsChoices, false, this.clipRecommendations ? 1 : 0);
     }
 
     private void updateSectionTabs(SlidingTabs tabs, TextView[] choices, boolean visible, int selected) {
@@ -5672,6 +5646,9 @@ public final class MainActivity extends Activity {
         if (changed || statusChanged) {
             if (this.peer == null) {
                 refreshChats();
+                if (changed && !this.searchMode) {
+                    renderSideRail(true); // обновить счётчик непрочитанных в доке
+                }
             } else {
                 refreshMessages();
             }
