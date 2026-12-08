@@ -797,11 +797,11 @@ public final class MainActivity extends Activity {
         this.channelStrip.setFillViewport(false);
         this.channelStrip.setClipToPadding(false);
         this.channelStrip.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(2.0f));
-        this.channelTabs = new SlidingTabs(accentPill(20));
-        GradientDrawable channelTrack = new GradientDrawable();
-        channelTrack.setColor(this.dark ? 0x26FFFFFF : 0x16000000);
-        channelTrack.setCornerRadius(dp(23.0f));
-        this.channelTabs.setBackground(channelTrack);
+        GradientDrawable indicator = new GradientDrawable();
+        indicator.setColor(accent());
+        indicator.setCornerRadii(new float[]{dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f), 0, 0, 0, 0});
+        this.channelTabs = new SlidingTabs(indicator);
+        this.channelTabs.underline = true;
         this.channelStrip.addView(this.channelTabs, new FrameLayout.LayoutParams(-2, -2));
         this.channelRow = new LinearLayout(this);
         this.channelRow.setPadding(dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f));
@@ -811,8 +811,8 @@ public final class MainActivity extends Activity {
         this.body = body;
         rightColumn.addView(body, new LinearLayout.LayoutParams(-1, 0, 1.0f));
         // Пилюли подразделов — сверху содержимого, без серой полосы.
-        this.channelStrip.setPadding(dp(12.0f), dp(8.0f), dp(12.0f), dp(4.0f));
-        this.channelStrip.setBackground(null);
+        this.channelStrip.setPadding(dp(6.0f), dp(2.0f), dp(6.0f), 0);
+        this.channelStrip.setBackground(tabDivider());
         rightColumn.addView(this.channelStrip, 0, new LinearLayout.LayoutParams(-1, -2));
         this.scroll = new ScrollView(this);
         this.scroll.setFillViewport(true);
@@ -1454,13 +1454,12 @@ public final class MainActivity extends Activity {
         this.callFilterStrip = new HorizontalScrollView(this);
         this.callFilterStrip.setHorizontalScrollBarEnabled(false);
         this.callFilterStrip.setClipToPadding(false);
-        this.callFilterStrip.setPadding(dp(16.0f), dp(8.0f), dp(16.0f), 0);
+        this.callFilterStrip.setPadding(dp(6.0f), dp(2.0f), dp(6.0f), 0);
+        this.callFilterStrip.setBackground(tabDivider());
         LinearLayout filters = new LinearLayout(this);
         this.callFilterStrip.addView(filters, new FrameLayout.LayoutParams(-2, -2));
         for (final CallFilter filter : VISIBLE_CALL_FILTERS) {
-            TextView choice = text(filter.label, 14, ink(), true);
-            choice.setGravity(Gravity.CENTER);
-            choice.setPadding(dp(14.0f), 0, dp(14.0f), 0);
+            TextView choice = tabLabel(filter.label, false);
             choice.setFocusable(true);
             choice.setOnClickListener(v -> {
                 if (this.callFilter == filter) {
@@ -1472,9 +1471,7 @@ public final class MainActivity extends Activity {
                 this.scroll.scrollTo(0, 0);
 
             });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(44.0f));
-            params.setMarginEnd(dp(6.0f));
-            filters.addView(choice, params);
+            filters.addView(choice, new LinearLayout.LayoutParams(-2, dp(44.0f)));
             this.callFilterChoices[filter.ordinal()] = choice;
         }
         root.addView(this.callFilterStrip, new LinearLayout.LayoutParams(-1, -2));
@@ -1493,8 +1490,14 @@ public final class MainActivity extends Activity {
                 }
                 boolean selected = i == this.callFilter.ordinal();
                 choice.setSelected(selected);
-                choice.setTextColor(selected ? onAccent() : ink());
-                choice.setBackground(selected ? accentPill(22) : surface(0, 22, surfaceOutline()));
+                int color = selected ? accent() : muted();
+                choice.setTextColor(color);
+                for (Drawable d : choice.getCompoundDrawablesRelative()) {
+                    if (d != null) {
+                        d.setTint(color);
+                    }
+                }
+                choice.setBackground(selected ? tabUnderline() : null);
                 i++;
             }
         }
@@ -1600,10 +1603,18 @@ public final class MainActivity extends Activity {
             invalidate();
         }
 
+        boolean underline;
+
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            this.pill.setBounds(this.bounds);
+            if (this.underline && !this.bounds.isEmpty()) {
+                // Вкладки M3: полоска под текстом вместо заливки.
+                int inset = dp(10.0f);
+                this.pill.setBounds(this.bounds.left + inset, this.bounds.bottom - dp(3.0f), this.bounds.right - inset, this.bounds.bottom);
+            } else {
+                this.pill.setBounds(this.bounds);
+            }
             this.pill.draw(canvas);
         }
     }
@@ -1878,7 +1889,7 @@ public final class MainActivity extends Activity {
             case 7:
                 return NAV_CALLS;
             default:
-                return this.allChatsTab == 3 ? NAV_COMMUNITIES : NAV_CHATS;
+                return this.allChatsTab == 3 ? NAV_COMMUNITIES : this.allChatsTab == 2 ? NAV_PROFILE : NAV_CHATS;
         }
     }
 
@@ -1969,6 +1980,7 @@ public final class MainActivity extends Activity {
                 sink.group("Моя страница");
                 sink.channel("#", "Лента", () -> this.page == 6 && this.feedSection == PROFILE_FEED && !this.friendsOpen, () -> selectProfileTab(PROFILE_FEED));
                 sink.channel("☆", "Рекомендации", () -> this.page == 6 && this.feedSection == PROFILE_RECS && !this.friendsOpen, () -> selectProfileTab(PROFILE_RECS));
+                sink.channel("#", "Каналы", () -> this.page == 0 && this.allChatsTab == 2, () -> selectAllChatsTab(2));
                 sink.channel("♡", "Друзья", () -> this.page == 6 && this.friendsOpen, () -> {
                     selectProfileTab(PROFILE_FEED);
                     openFriends();
@@ -1977,12 +1989,6 @@ public final class MainActivity extends Activity {
             case NAV_CHATS:
                 sink.group("Личные сообщения");
                 sink.channel("#", "Все чаты", () -> isChatsPage() && this.chatFilter != 2, this::showMainMessages);
-                sink.channel("#", "Каналы", () -> this.page == 0 && this.allChatsTab == 2, () -> selectAllChatsTab(2));
-                sink.channel("#", "Контакты", () -> this.page == 1, () -> selectAllChatsTab(4));
-                sink.channel("▤", "Архив", () -> isChatsPage() && this.chatFilter == 2, () -> {
-                    showMainMessages();
-                    selectHeaderFilter(2);
-                });
                 break;
             case NAV_CONTACTS:
                 sink.group("Люди");
@@ -2117,17 +2123,14 @@ public final class MainActivity extends Activity {
             @Override
             public void channel(String glyph, String label, NavCheck active, Runnable open) {
                 boolean on = active.active();
-                TextView chip = text(label, 13, on ? onAccent() : ink(), true);
-                chip.setGravity(Gravity.CENTER);
-                chip.setSingleLine(true);
-                chip.setPadding(dp(13.0f), 0, dp(13.0f), 0);
+                TextView chip = tabLabel(label, on);
                 chip.setFocusable(true);
                 chip.setSelected(on);
                 chip.setOnClickListener(v -> {
                     MainActivity.this.channelTabs.moveTo(chip, true);
                     open.run();
                 });
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(38.0f));
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(44.0f));
                 MainActivity.this.channelRow.addView(chip, params);
                 if (on) {
                     activeTab[0] = chip;
@@ -2146,6 +2149,78 @@ public final class MainActivity extends Activity {
             this.channelTabs.bounds.setEmpty();
             this.channelTabs.invalidate();
         }
+    }
+
+    /** Вкладка: иконка слева, текст справа, без фона; выбранная — акцентом. */
+    private TextView tabLabel(String label, boolean on) {
+        int color = on ? accent() : muted();
+        TextView tab = text(label, 14, color, true);
+        tab.setGravity(Gravity.CENTER);
+        tab.setSingleLine(true);
+        tab.setPadding(dp(12.0f), 0, dp(12.0f), 0);
+        int icon = tabIcon(label);
+        if (icon != 0) {
+            Drawable drawable = getDrawable(icon).mutate();
+            drawable.setTint(color);
+            drawable.setBounds(0, 0, dp(18.0f), dp(18.0f));
+            tab.setCompoundDrawablesRelative(drawable, null, null, null);
+            tab.setCompoundDrawablePadding(dp(7.0f));
+        }
+        return tab;
+    }
+
+    private static int tabIcon(String label) {
+        switch (label) {
+            case "Лента":
+                return R.drawable.ic_pulse_mark;
+            case "Рекомендации":
+                return R.drawable.ic_star;
+            case "Каналы":
+                return R.drawable.ic_feed_channels;
+            case "Друзья":
+                return R.drawable.ic_community_rail;
+            case "Все чаты":
+                return R.drawable.ic_chat_empty;
+            case "Все клипы":
+                return R.drawable.ic_video_call;
+            case "Приложение":
+                return R.drawable.ic_settings;
+            case "Аккаунт":
+                return R.drawable.ic_feed_profile;
+            case "Сервер":
+                return R.drawable.ic_server;
+            case "Все":
+                return R.drawable.ic_audio_call;
+            case "Пропущенные":
+                return R.drawable.ic_call_decline;
+            case "Входящие":
+                return R.drawable.ic_arrow_down;
+            case "Исходящие":
+                return R.drawable.ic_arrow_up;
+            default:
+                return 0;
+        }
+    }
+
+    private Drawable tabUnderline() {
+        GradientDrawable bar = new GradientDrawable();
+        bar.setColor(accent());
+        bar.setCornerRadii(new float[]{dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f), 0, 0, 0, 0});
+        LayerDrawable layer = new LayerDrawable(new Drawable[]{bar});
+        layer.setLayerGravity(0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+        layer.setLayerHeight(0, dp(3.0f));
+        layer.setLayerInsetLeft(0, dp(10.0f));
+        layer.setLayerInsetRight(0, dp(10.0f));
+        return layer;
+    }
+
+    /** Тонкая линия под полосой вкладок. */
+    private Drawable tabDivider() {
+        ColorDrawable line = new ColorDrawable(surfaceOutline());
+        LayerDrawable layer = new LayerDrawable(new Drawable[]{line});
+        layer.setLayerGravity(0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+        layer.setLayerHeight(0, dp(1.0f));
+        return layer;
     }
 
     /** Нажатие на раздел в колонке слева — сразу открываем его первый «канал». */
