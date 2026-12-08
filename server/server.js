@@ -40,6 +40,17 @@ export async function createServer({ file, adminToken }) {
   state.nextPost ??= 1;
   state.stories ??= {};
   state.keys ??= {};
+  state.communities ??= [];
+  state.nextCommunity ??= 1;
+  // Демо-сообщества: включаются переменной окружения LUNAX_DEMO=1 (один раз, если сообществ ещё нет).
+  if (process.env.LUNAX_DEMO === '1' && state.communities.length === 0) {
+    const demo = [['LunaX Чат', 0, 'Общий чат пользователей LunaX: знакомства и болтовня.'], ['Геймеры', 1, 'Во что играем, ищем тиммейтов.'],
+      ['Музыка на вечер', 2, 'Делимся треками и плейлистами.'], ['Учим Java', 3, 'Вопросы, задачи и полезные материалы.'],
+      ['Android-разработка', 4, 'Приложения, лаунчеры, кастомные прошивки.'], ['Футбол', 5, 'Матчи, прогнозы и обсуждения.']];
+    for (const [name, category, description] of demo) {
+      state.communities.push({ id: state.nextCommunity++, name, category, description: description + ' (демо)', owner: 'lunax', members: ['lunax'], created: Date.now() });
+    }
+  }
   let createdAdminToken = null;
   if (adminToken !== undefined) {
     if (!adminPattern.test(adminToken)) throw new Error('admin token must be 64 hex characters');
@@ -184,6 +195,52 @@ export async function createServer({ file, adminToken }) {
       const entry = state.keys[name];
       if (!Object.hasOwn(state.users, name) || !entry) return reply(res, 404, { error: 'not found' });
       return reply(res, 200, { name, key: entry.key });
+    }
+    // Сообщества: создать, список (мои / подписки / рекомендуемые), вступить или выйти.
+    const communityView = c => ({
+      id: c.id, name: c.name, category: c.category, description: c.description, owner: c.owner,
+      members: c.members.length, joined: c.members.includes(user),
+    });
+    if (method === 'GET' && path === '/v1/communities') {
+      const raw = url.searchParams.get('category');
+      const category = raw === null || raw === '' ? null : Number(raw);
+      const visible = state.communities.filter(c => category === null || c.category === category);
+      const mine = visible.filter(c => c.owner === user).map(communityView);
+      const joined = visible.filter(c => c.owner !== user && c.members.includes(user)).map(communityView);
+      const recommended = visible.filter(c => !c.members.includes(user))
+        .sort((a, b) => b.members.length - a.members.length || b.id - a.id).slice(0, 30).map(communityView);
+      return reply(res, 200, { mine, joined, recommended });
+    }
+    if (method === 'POST' && path === '/v1/communities') {
+      const input = await json(req, res);
+      if (!input) return;
+      const name = typeof input.name === 'string' ? input.name.trim() : '';
+      const description = typeof input.description === 'string' ? input.description.trim() : '';
+      const category = input.category;
+      if (name.length < 3 || name.length > 40 || description.length > 300 || !Number.isInteger(category) || category < 0 || category > 5)
+        return reply(res, 400, { error: 'invalid community' });
+      const result = await change(next => {
+        if (next.communities.some(c => c.name.toLowerCase() === name.toLowerCase())) return { code: 409, body: { error: 'name taken' } };
+        if (next.communities.filter(c => c.owner === user).length >= 20) return { code: 429, body: { error: 'too many communities' } };
+        const community = { id: next.nextCommunity++, name, category, description, owner: user, members: [user], created: Date.now() };
+        next.communities.push(community);
+        return { code: 200, body: community };
+      });
+      return reply(res, result.code, result.code === 200 ? communityView(result.body) : result.body);
+    }
+    if (method === 'POST' && path === '/v1/communities/join') {
+      const input = await json(req, res);
+      if (!input) return;
+      if (!Number.isInteger(input.id) || typeof input.join !== 'boolean') return reply(res, 400, { error: 'invalid request' });
+      const result = await change(next => {
+        const community = next.communities.find(c => c.id === input.id);
+        if (!community) return { code: 404, body: { error: 'not found' } };
+        if (community.owner === user && !input.join) return { code: 409, body: { error: 'owner cannot leave' } };
+        community.members = community.members.filter(n => n !== user);
+        if (input.join) community.members.push(user);
+        return { code: 200, body: community };
+      });
+      return reply(res, result.code, result.code === 200 ? communityView(result.body) : result.body);
     }
     if (method === 'GET' && path === '/v1/friends') {
       const all = new Set([...Object.keys(state.follows[user] || {})]);

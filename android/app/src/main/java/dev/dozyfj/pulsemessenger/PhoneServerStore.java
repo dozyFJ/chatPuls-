@@ -23,7 +23,7 @@ final class PhoneServerStore extends SQLiteOpenHelper {
     private final Context context;
 
     PhoneServerStore(Context context) {
-        super(context.getApplicationContext(), "pulse-host.db", null, 6);
+        super(context.getApplicationContext(), "pulse-host.db", null, 7);
         this.context = context.getApplicationContext();
     }
 
@@ -36,6 +36,62 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX messages_recipient ON messages(recipient,sequence)");
         createModerationTables(db);
         createKeysTable(db);
+        createCommunityTables(db);
+    }
+
+    private static void createCommunityTables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS communities (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, category INTEGER NOT NULL, description TEXT NOT NULL DEFAULT '', owner TEXT NOT NULL, created INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS community_members (community INTEGER NOT NULL, name TEXT NOT NULL, joined INTEGER NOT NULL, PRIMARY KEY(community, name))");
+        seedDemoCommunities(db);
+    }
+
+    /** Несколько демо-сообществ при создании таблицы, чтобы раздел не был пустым. Владелец — служебный «lunax». */
+    private static void seedDemoCommunities(SQLiteDatabase db) {
+        String[][] demo = {
+                {"LunaX Чат", "0", "Общий чат пользователей LunaX: знакомства и болтовня."},
+                {"Геймеры", "1", "Во что играем, ищем тиммейтов."},
+                {"Музыка на вечер", "2", "Делимся треками и плейлистами."},
+                {"Учим Java", "3", "Вопросы, задачи и полезные материалы."},
+                {"Android-разработка", "4", "Приложения, лаунчеры, кастомные прошивки."},
+                {"Футбол", "5", "Матчи, прогнозы и обсуждения."}};
+        long now = System.currentTimeMillis();
+        for (String[] row : demo) {
+            ContentValues values = new ContentValues();
+            values.put("name", row[0]);
+            values.put("category", Integer.parseInt(row[1]));
+            values.put("description", row[2] + " (демо)");
+            values.put("owner", "lunax");
+            values.put("created", now);
+            long id = db.insertWithOnConflict("communities", null, values, SQLiteDatabase.CONFLICT_IGNORE);
+            if (id > 0) {
+                ContentValues member = new ContentValues();
+                member.put("community", id);
+                member.put("name", "lunax");
+                member.put("joined", now);
+                db.insertWithOnConflict("community_members", null, member, SQLiteDatabase.CONFLICT_IGNORE);
+            }
+        }
+    }
+
+    private JSONObject communityView(SQLiteDatabase db, String user, long id) throws Exception {
+        try (Cursor c = db.rawQuery("SELECT id, name, category, description, owner, (SELECT COUNT(*) FROM community_members m WHERE m.community = communities.id), EXISTS(SELECT 1 FROM community_members m WHERE m.community = communities.id AND m.name = ?) FROM communities WHERE id = ?", new String[]{user, Long.toString(id)})) {
+            if (!c.moveToFirst()) {
+                throw new Failure(404);
+            }
+            return new JSONObject().put("id", c.getLong(0)).put("name", c.getString(1)).put("category", c.getInt(2)).put("description", c.getString(3))
+                    .put("owner", c.getString(4)).put("members", c.getInt(5)).put("joined", c.getInt(6) != 0);
+        }
+    }
+
+    private JSONArray communityList(SQLiteDatabase db, String user, String where, String order, String limit, String... args) throws Exception {
+        JSONArray out = new JSONArray();
+        String sql = "SELECT id FROM communities WHERE " + where + " ORDER BY " + order + (limit == null ? "" : " LIMIT " + limit);
+        try (Cursor c = db.rawQuery(sql, args)) {
+            while (c.moveToNext()) {
+                out.put(communityView(db, user, c.getLong(0)));
+            }
+        }
+        return out;
     }
 
     private static void createKeysTable(SQLiteDatabase db) {
@@ -70,6 +126,9 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 6) {
             createKeysTable(db);
+        }
+        if (oldVersion < 7) {
+            createCommunityTables(db);
         }
     }
 
@@ -664,6 +723,73 @@ final class PhoneServerStore extends SQLiteOpenHelper {
     /** Обрабатывает запросы соцчасти; null — путь не относится к ней. */
     synchronized JSONObject social(String user, String method, String path, java.util.Map<String, String> params, JSONObject input) throws Exception {
         SQLiteDatabase db = getWritableDatabase();
+        if (method.equals("GET") && path.equals("/v1/communities")) {
+            String raw = params.getOrDefault("category", "");
+            String category = raw.matches("[0-5]") ? raw : null;
+            String filter = category == null ? "1 = 1" : "category = " + category;
+            String member = "EXISTS(SELECT 1 FROM community_members m WHERE m.community = communities.id AND m.name = ?)";
+            String count = "(SELECT COUNT(*) FROM community_members m WHERE m.community = communities.id)";
+            return new JSONObject()
+                    .put("mine", communityList(db, user, filter + " AND owner = ?", "id DESC", null, user))
+                    .put("joined", communityList(db, user, filter + " AND owner != ? AND " + member, "id DESC", null, user, user))
+                    .put("recommended", communityList(db, user, filter + " AND NOT " + member, count + " DESC, id DESC", "30", user));
+        }
+        if (method.equals("POST") && path.equals("/v1/communities")) {
+            String name = input.optString("name", "").trim();
+            String description = input.optString("description", "").trim();
+            Object rawCategory = input.opt("category");
+            if (name.length() < 3 || name.length() > 40 || description.length() > 300 || !(rawCategory instanceof Integer)
+                    || (Integer) rawCategory < 0 || (Integer) rawCategory > 5) {
+                throw new Failure(400);
+            }
+            if (count(db, "SELECT COUNT(*) FROM communities WHERE name = ? COLLATE NOCASE", name) > 0) {
+                throw new Failure(409);
+            }
+            if (count(db, "SELECT COUNT(*) FROM communities WHERE owner = ?", user) >= 20) {
+                throw new Failure(429);
+            }
+            ContentValues values = new ContentValues();
+            values.put("name", name);
+            values.put("category", (Integer) rawCategory);
+            values.put("description", description);
+            values.put("owner", user);
+            values.put("created", System.currentTimeMillis());
+            long id = db.insertOrThrow("communities", null, values);
+            ContentValues member = new ContentValues();
+            member.put("community", id);
+            member.put("name", user);
+            member.put("joined", System.currentTimeMillis());
+            db.insertOrThrow("community_members", null, member);
+            return communityView(db, user, id);
+        }
+        if (method.equals("POST") && path.equals("/v1/communities/join")) {
+            Object rawId = input.opt("id");
+            Object join = input.opt("join");
+            if (!(rawId instanceof Integer || rawId instanceof Long) || !(join instanceof Boolean)) {
+                throw new Failure(400);
+            }
+            long id = ((Number) rawId).longValue();
+            String owner;
+            try (Cursor c = db.rawQuery("SELECT owner FROM communities WHERE id = ?", new String[]{Long.toString(id)})) {
+                if (!c.moveToFirst()) {
+                    throw new Failure(404);
+                }
+                owner = c.getString(0);
+            }
+            if (owner.equals(user) && !(Boolean) join) {
+                throw new Failure(409);
+            }
+            if ((Boolean) join) {
+                ContentValues member = new ContentValues();
+                member.put("community", id);
+                member.put("name", user);
+                member.put("joined", System.currentTimeMillis());
+                db.insertWithOnConflict("community_members", null, member, SQLiteDatabase.CONFLICT_IGNORE);
+            } else {
+                db.delete("community_members", "community = ? AND name = ?", new String[]{Long.toString(id), user});
+            }
+            return communityView(db, user, id);
+        }
         if (method.equals("POST") && path.equals("/v1/keys")) {
             String key = input.optString("key", "");
             if (key.length() < 60 || key.length() > 300 || !key.matches("[A-Za-z0-9+/]*={0,2}")) {

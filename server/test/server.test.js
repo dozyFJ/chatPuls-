@@ -258,3 +258,32 @@ test('end-to-end encryption: public keys, long ciphertext, reports carry reporte
     await f.cleanup();
   }
 });
+
+test('communities: create, list sections, join and leave', async () => {
+  const f = await fixture();
+  const base = await f.start();
+  try {
+    const register = username => request(base, '/v1/register', { method: 'POST', data: { username, password: 'password-123' } });
+    const alice = (await register('alice')).body.token;
+    const bob = (await register('bob')).body.token;
+    assert.equal((await request(base, '/v1/communities', { method: 'POST', token: alice, data: { name: 'x', category: 1 } })).status, 400);
+    const created = await request(base, '/v1/communities', { method: 'POST', token: alice, data: { name: 'Геймеры', category: 1, description: 'Игры' } });
+    assert.equal(created.status, 200);
+    assert.equal(created.body.members, 1);
+    assert.equal((await request(base, '/v1/communities', { method: 'POST', token: bob, data: { name: 'геймеры', category: 1 } })).status, 409);
+    let lists = (await request(base, '/v1/communities', { token: bob })).body;
+    assert.equal(lists.recommended.length, 1);
+    assert.equal(lists.mine.length, 0);
+    const joined = await request(base, '/v1/communities/join', { method: 'POST', token: bob, data: { id: created.body.id, join: true } });
+    assert.equal(joined.body.members, 2);
+    lists = (await request(base, '/v1/communities?category=1', { token: bob })).body;
+    assert.equal(lists.joined.length, 1);
+    assert.equal((await request(base, '/v1/communities?category=2', { token: bob })).body.joined.length, 0);
+    assert.equal((await request(base, '/v1/communities', { token: alice })).body.mine.length, 1);
+    assert.equal((await request(base, '/v1/communities/join', { method: 'POST', token: alice, data: { id: created.body.id, join: false } })).status, 409);
+    assert.equal((await request(base, '/v1/communities/join', { method: 'POST', token: bob, data: { id: created.body.id, join: false } })).body.members, 1);
+  } finally {
+    await f.stop();
+    await f.cleanup();
+  }
+});

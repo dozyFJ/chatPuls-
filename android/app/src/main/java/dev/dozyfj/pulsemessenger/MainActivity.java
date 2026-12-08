@@ -4941,37 +4941,302 @@ public final class MainActivity extends Activity {
         // Вёрстка как в «Чатах»: плашка поиска, под ней вкладки категорий, ниже список.
         addChatSearchPill();
         addCommunityTabs();
-        // Разделы, как в звонках. API сообществ пока нет — в каждом разделе подсказка.
-        String where = this.communityCategory < 0 ? "" : " в категории «" + COMMUNITY_CATEGORIES[this.communityCategory] + "»";
-        communitySection("Мои сообщества", R.drawable.ic_community_rail, "Вы пока не создали сообщество" + where + ".");
-        communitySection("Подписки", R.drawable.ic_star, "Вы пока не вступили ни в одно сообщество" + where + ".");
-        communitySection("Рекомендуемые", R.drawable.ic_pulse_mark, "Здесь появятся популярные сообщества" + where + ".");
+        // Кружки моих сообществ + «Создать», ниже разделы как в звонках.
+        final String where = this.communityCategory < 0 ? "" : " в категории «" + COMMUNITY_CATEGORIES[this.communityCategory] + "»";
+        final LinearLayout holder = column();
+        this.content.addView(holder, new LinearLayout.LayoutParams(-1, -2));
+        if (!onlineAccount()) {
+            communityCircles(holder, new JSONArray());
+            communitySection(holder, "Мои сообщества", R.drawable.ic_community_rail, "Сообщества работают, когда вы вошли на сервер.", null);
+            return;
+        }
+        serverCall("/v1/communities" + (this.communityCategory < 0 ? "" : "?category=" + this.communityCategory), null, result -> {
+            holder.removeAllViews();
+            JSONArray mine = result.optJSONArray("mine");
+            JSONArray joined = result.optJSONArray("joined");
+            JSONArray circles = new JSONArray();
+            for (int i = 0; mine != null && i < mine.length(); i++) {
+                circles.put(mine.opt(i));
+            }
+            for (int i = 0; joined != null && i < joined.length(); i++) {
+                circles.put(joined.opt(i));
+            }
+            communityCircles(holder, circles);
+            communitySection(holder, "Мои сообщества", R.drawable.ic_community_rail, "Вы пока не создали сообщество" + where + ".", mine);
+            communitySection(holder, "Подписки", R.drawable.ic_star, "Вы пока не вступили ни в одно сообщество" + where + ".", joined);
+            communitySection(holder, "Рекомендуемые", R.drawable.ic_pulse_mark, "Здесь появятся популярные сообщества" + where + ".", result.optJSONArray("recommended"));
+        }, () -> {
+            holder.removeAllViews();
+            communityCircles(holder, new JSONArray());
+            communitySection(holder, "Мои сообщества", R.drawable.ic_community_rail, "Нет связи с сервером.", null);
+        });
     }
 
-    private void communitySection(String title, int icon, String emptyText) {
-        TextView header = text(title + "  ·  0", 13, muted(), true);
-        header.setPadding(dp(4.0f), dp(10.0f), 0, dp(6.0f));
-        this.content.addView(header);
+    /** Ряд кружков: «Создать» + сообщества, где я владелец или участник. */
+    private void communityCircles(LinearLayout parent, JSONArray communities) {
+        HorizontalScrollView slider = new HorizontalScrollView(this);
+        slider.setHorizontalScrollBarEnabled(false);
         LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12.0f), dp(12.0f), dp(14.0f), dp(12.0f));
-        row.setBackground(card());
+        slider.addView(row, new FrameLayout.LayoutParams(-2, -2));
+        // «Создать»
+        LinearLayout create = column();
+        create.setGravity(Gravity.CENTER_HORIZONTAL);
+        create.setFocusable(true);
+        create.setContentDescription("Создать сообщество");
+        create.setOnClickListener(v -> createCommunity());
+        pop(create, 0.92f);
+        FrameLayout plus = new FrameLayout(this);
+        plus.setBackground(surface(0, 32, accent()));
+        TextView sign = text("+", 26, accent(), true);
+        sign.setGravity(Gravity.CENTER);
+        plus.addView(sign, new FrameLayout.LayoutParams(-1, -1));
+        create.addView(plus, new LinearLayout.LayoutParams(dp(62.0f), dp(62.0f)));
+        TextView createLabel = text("Создать", 12, accent(), true);
+        createLabel.setPadding(0, dp(6.0f), 0, 0);
+        create.addView(createLabel);
+        row.addView(create, new LinearLayout.LayoutParams(dp(76.0f), -2));
+        for (int i = 0; i < communities.length(); i++) {
+            final JSONObject community = communities.optJSONObject(i);
+            if (community == null) {
+                continue;
+            }
+            LinearLayout item = column();
+            item.setGravity(Gravity.CENTER_HORIZONTAL);
+            item.setFocusable(true);
+            item.setContentDescription(community.optString("name"));
+            item.setOnClickListener(v -> openCommunity(community));
+            pop(item, 0.92f);
+            FrameLayout ring = new FrameLayout(this);
+            GradientDrawable ringShape = new GradientDrawable();
+            ringShape.setShape(GradientDrawable.OVAL);
+            ringShape.setGradientType(GradientDrawable.SWEEP_GRADIENT);
+            ringShape.setColors(STORY_RING);
+            ring.setBackground(ringShape);
+            ring.setPadding(dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f));
+            ring.addView(communityBadge(community), new FrameLayout.LayoutParams(-1, -1));
+            item.addView(ring, new LinearLayout.LayoutParams(dp(62.0f), dp(62.0f)));
+            TextView label = text(community.optString("name"), 12, ink(), false);
+            label.setSingleLine(true);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(0, dp(6.0f), 0, 0);
+            item.addView(label, new LinearLayout.LayoutParams(dp(72.0f), -2));
+            row.addView(item, new LinearLayout.LayoutParams(dp(76.0f), -2));
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(4.0f);
+        params.bottomMargin = dp(4.0f);
+        parent.addView(slider, params);
+    }
+
+    /** Круглый значок сообщества: первая буква на цвете категории. */
+    private FrameLayout communityBadge(JSONObject community) {
         FrameLayout badge = new FrameLayout(this);
         GradientDrawable round = new GradientDrawable();
         round.setShape(GradientDrawable.OVAL);
-        round.setColor(secondaryContainer());
+        round.setColor(AVATAR_COLORS[Math.floorMod(community.optString("name").hashCode(), AVATAR_COLORS.length)]);
         badge.setBackground(round);
-        ImageView picture = new ImageView(this);
-        picture.setImageResource(icon);
-        picture.setImageTintList(ColorStateList.valueOf(accent()));
-        badge.addView(picture, new FrameLayout.LayoutParams(dp(18.0f), dp(18.0f), Gravity.CENTER));
-        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(38.0f), dp(38.0f));
-        badgeParams.setMarginEnd(dp(12.0f));
-        row.addView(badge, badgeParams);
-        row.addView(text(emptyText, 14, muted(), false), new LinearLayout.LayoutParams(0, -2, 1.0f));
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-        rowParams.bottomMargin = dp(8.0f);
-        this.content.addView(row, rowParams);
+        TextView letter = text(initialOf(community.optString("name")), 20, Color.WHITE, true);
+        letter.setGravity(Gravity.CENTER);
+        badge.addView(letter, new FrameLayout.LayoutParams(-1, -1));
+        return badge;
+    }
+
+    private static String categoryName(int category) {
+        return category >= 0 && category < COMMUNITY_CATEGORIES.length ? COMMUNITY_CATEGORIES[category] : "Сообщество";
+    }
+
+    /** Карточка сообщества нижним листом: описание, участники, Вступить / Выйти. */
+    private void openCommunity(final JSONObject community) {
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(1);
+        LinearLayout panel = column();
+        panel.setGravity(Gravity.CENTER_HORIZONTAL);
+        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
+        panel.addView(communityBadge(community), new LinearLayout.LayoutParams(dp(72.0f), dp(72.0f)));
+        TextView name = text(community.optString("name"), 20, ink(), true);
+        name.setPadding(0, dp(10.0f), 0, dp(2.0f));
+        panel.addView(name);
+        int members = community.optInt("members");
+        panel.addView(text(categoryName(community.optInt("category")) + " · " + members + " " + plural(members, "участник", "участника", "участников"), 13, muted(), false));
+        String description = community.optString("description");
+        if (!description.isEmpty()) {
+            TextView about = text(description, 15, ink(), false);
+            about.setGravity(Gravity.CENTER);
+            about.setPadding(0, dp(12.0f), 0, 0);
+            panel.addView(about, new LinearLayout.LayoutParams(-1, -2));
+        }
+        final boolean owner = community.optString("owner").equals(user());
+        final boolean joined = community.optBoolean("joined");
+        if (!owner) {
+            Button action = button(joined ? "Выйти из сообщества" : "Вступить", !joined);
+            action.setOnClickListener(v -> {
+                try {
+                    serverCall("/v1/communities/join", new JSONObject().put("id", community.optLong("id")).put("join", !joined), result -> {
+                        sheet.dismiss();
+                        Toast.makeText(this, joined ? "Вы вышли из сообщества" : "Вы вступили в «" + community.optString("name") + "»", Toast.LENGTH_SHORT).show();
+                        render();
+                    }, null);
+                } catch (JSONException ignored) {
+                }
+            });
+            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, -2);
+            actionParams.topMargin = dp(16.0f);
+            panel.addView(action, actionParams);
+        } else {
+            TextView mine = text("Вы владелец сообщества", 13, accent(), true);
+            mine.setPadding(0, dp(14.0f), 0, 0);
+            panel.addView(mine);
+        }
+        showSheet(sheet, panel);
+    }
+
+    private static String plural(int n, String one, String few, String many) {
+        int mod10 = n % 10;
+        int mod100 = n % 100;
+        if (mod10 == 1 && mod100 != 11) {
+            return one;
+        }
+        if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+            return few;
+        }
+        return many;
+    }
+
+    /** Создать своё сообщество: название, категория, описание. */
+    private void createCommunity() {
+        if (!onlineAccount()) {
+            Toast.makeText(this, "Чтобы создать сообщество, войдите на сервер", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(1);
+        LinearLayout panel = column();
+        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
+        panel.addView(text("Новое сообщество", 20, ink(), true));
+        final EditText name = field("Название", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
+        panel.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        final EditText about = field("Описание (необязательно)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        about.setFilters(new InputFilter[]{new InputFilter.LengthFilter(300)});
+        panel.addView(about, new LinearLayout.LayoutParams(-1, -2));
+        final int[] category = {Math.max(0, this.communityCategory)};
+        final TextView pick = text("Категория: " + COMMUNITY_CATEGORIES[category[0]] + " ▾", 14, accent(), true);
+        pick.setPadding(dp(4.0f), dp(12.0f), dp(4.0f), dp(4.0f));
+        pick.setOnClickListener(v -> actionSheet("Категория", COMMUNITY_CATEGORIES, (d, which) -> {
+            category[0] = which;
+            pick.setText("Категория: " + COMMUNITY_CATEGORIES[which] + " ▾");
+        }));
+        panel.addView(pick);
+        Button create = button("Создать", true);
+        LinearLayout.LayoutParams createParams = new LinearLayout.LayoutParams(-1, -2);
+        createParams.topMargin = dp(12.0f);
+        panel.addView(create, createParams);
+        create.setOnClickListener(v -> {
+            String title = name.getText().toString().trim();
+            if (title.length() < 3) {
+                name.setError("Минимум 3 символа");
+                return;
+            }
+            create.setEnabled(false);
+            try {
+                serverCall("/v1/communities", new JSONObject().put("name", title).put("category", category[0]).put("description", about.getText().toString().trim()), result -> {
+                    sheet.dismiss();
+                    Toast.makeText(this, "Сообщество «" + title + "» создано", Toast.LENGTH_SHORT).show();
+                    render();
+                }, () -> {
+                    create.setEnabled(true);
+                    name.setError("Не получилось: имя занято или нет связи");
+                });
+            } catch (JSONException ignored) {
+            }
+        });
+        name.requestFocus();
+        showSheet(sheet, panel);
+    }
+
+    private void communitySection(LinearLayout parent, String title, int icon, String emptyText, JSONArray items) {
+        int size = items == null ? 0 : items.length();
+        TextView header = text(title + "  ·  " + size, 13, muted(), true);
+        header.setPadding(dp(4.0f), dp(10.0f), 0, dp(6.0f));
+        parent.addView(header);
+        if (size == 0) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12.0f), dp(12.0f), dp(14.0f), dp(12.0f));
+            row.setBackground(card());
+            FrameLayout badge = new FrameLayout(this);
+            GradientDrawable round = new GradientDrawable();
+            round.setShape(GradientDrawable.OVAL);
+            round.setColor(secondaryContainer());
+            badge.setBackground(round);
+            ImageView picture = new ImageView(this);
+            picture.setImageResource(icon);
+            picture.setImageTintList(ColorStateList.valueOf(accent()));
+            badge.addView(picture, new FrameLayout.LayoutParams(dp(18.0f), dp(18.0f), Gravity.CENTER));
+            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(38.0f), dp(38.0f));
+            badgeParams.setMarginEnd(dp(12.0f));
+            row.addView(badge, badgeParams);
+            row.addView(text(emptyText, 14, muted(), false), new LinearLayout.LayoutParams(0, -2, 1.0f));
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+            rowParams.bottomMargin = dp(8.0f);
+            parent.addView(row, rowParams);
+            return;
+        }
+        LinearLayout group = column();
+        group.setBackground(card());
+        group.setClipToOutline(true);
+        LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(-1, -2);
+        groupParams.bottomMargin = dp(8.0f);
+        parent.addView(group, groupParams);
+        for (int i = 0; i < size; i++) {
+            final JSONObject community = items.optJSONObject(i);
+            if (community == null) {
+                continue;
+            }
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12.0f), 0, dp(12.0f), 0);
+            row.setFocusable(true);
+            row.setOnClickListener(v -> openCommunity(community));
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), null, new ColorDrawable(-1)));
+            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(42.0f), dp(42.0f));
+            badgeParams.setMarginEnd(dp(12.0f));
+            row.addView(communityBadge(community), badgeParams);
+            LinearLayout texts = column();
+            TextView name = text(community.optString("name"), 15, ink(), true);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(name);
+            int members = community.optInt("members");
+            texts.addView(text(categoryName(community.optInt("category")) + " · " + members + " " + plural(members, "участник", "участника", "участников"), 12, muted(), false));
+            row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
+            if (!community.optBoolean("joined")) {
+                TextView join = text("Вступить", 13, onAccent(), true);
+                join.setGravity(Gravity.CENTER);
+                join.setPadding(dp(14.0f), 0, dp(14.0f), 0);
+                join.setBackground(accentPill(16));
+                join.setOnClickListener(v -> {
+                    try {
+                        serverCall("/v1/communities/join", new JSONObject().put("id", community.optLong("id")).put("join", true), result -> {
+                            Toast.makeText(this, "Вы вступили в «" + community.optString("name") + "»", Toast.LENGTH_SHORT).show();
+                            render();
+                        }, null);
+                    } catch (JSONException ignored) {
+                    }
+                });
+                pop(join, 0.92f);
+                row.addView(join, new LinearLayout.LayoutParams(-2, dp(34.0f)));
+            }
+            if (i > 0) {
+                View line = new View(this);
+                line.setBackgroundColor(surfaceOutline());
+                LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, 1);
+                lineParams.setMarginStart(dp(66.0f));
+                group.addView(line, lineParams);
+            }
+            group.addView(row, new LinearLayout.LayoutParams(-1, dp(64.0f)));
+        }
     }
 
     private void addCommunityTabs() {
