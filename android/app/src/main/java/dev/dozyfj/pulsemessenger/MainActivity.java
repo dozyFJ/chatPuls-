@@ -882,7 +882,9 @@ public final class MainActivity extends Activity {
         this.scroll.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> refreshScrollControls());
         this.createButton = floatingButton("", "");
         this.createButton.setOnClickListener(v -> {
-            if (this.page == 5) {
+            if (this.page == 6) {
+                openPostComposer();
+            } else if (this.page == 5) {
                 pickClipVideo();
             } else {
                 newChat();
@@ -1277,9 +1279,10 @@ public final class MainActivity extends Activity {
         renderCallFilters();
         renderSectionTabs();
         boolean showEmptySection = this.page == 0 && isMainSectionOpen() && this.allChatsTab != 0;
-        boolean showFab = !this.searchMode && this.peer == null && !showEmptySection && (this.page == 0 || this.page == 1 || this.page == 5);
+        boolean feedFab = this.page == 6 && this.feedSection == PROFILE_FEED && this.openProfile == null && !this.friendsOpen && onlineAccount();
+        boolean showFab = !this.searchMode && this.peer == null && !showEmptySection && (this.page == 0 || this.page == 1 || this.page == 5 || feedFab);
         if (showFab) {
-            String label = this.page == 5 ? "Добавить клип" : this.page == 1 ? "Новый контакт" : "Создать чат";
+            String label = feedFab ? "Что нового?" : this.page == 5 ? "Добавить клип" : this.page == 1 ? "Новый контакт" : "Создать чат";
             this.createButton.setText("+  " + label);
             this.createButton.setContentDescription(label);
         }
@@ -2706,7 +2709,7 @@ public final class MainActivity extends Activity {
         } else {
             showMyWall(this.content, true);
             if (onlineAccount()) {
-                showPostComposer();
+                // Новая запись — плавающей кнопкой «Что нового?» (openPostComposer), не карточкой.
                 showServerFeed();
             } else {
                 showWallPosts(true);
@@ -3612,8 +3615,15 @@ public final class MainActivity extends Activity {
     }
 
     /** Поле новой записи с выбором, кому она видна. */
-    private void showPostComposer() {
-        LinearLayout card = newCard();
+    /** Новая запись — нижним листом. */
+    private void openPostComposer() {
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(1);
+        LinearLayout card = column();
+        card.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
+        TextView sheetTitle = text("Новая запись", 20, ink(), true);
+        sheetTitle.setPadding(0, 0, 0, dp(6.0f));
+        card.addView(sheetTitle);
         final EditText input = field("Что у вас нового?", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setSingleLine(false);
         input.setMaxLines(6);
@@ -3641,13 +3651,18 @@ public final class MainActivity extends Activity {
             }
             publish.setEnabled(false);
             try {
-                serverCall("/v1/posts", new JSONObject().put("text", value).put("audience", this.wallAudience), result -> render(), () -> {
+                serverCall("/v1/posts", new JSONObject().put("text", value).put("audience", this.wallAudience), result -> {
+                    sheet.dismiss();
+                    render();
+                }, () -> {
                     publish.setEnabled(true);
                     Toast.makeText(this, "Нет связи с сервером", Toast.LENGTH_SHORT).show();
                 });
             } catch (JSONException ignored) {
             }
         });
+        input.requestFocus();
+        showSheet(sheet, card);
     }
 
     private void showServerFeed() {
