@@ -2778,8 +2778,12 @@ public final class MainActivity extends Activity {
         if (this.feedSection == PROFILE_ALBUM) {
             showAlbum();
         } else if (this.feedSection == PROFILE_RECS) {
-            // Кружки историй, как в Instagram, — в «Рекомендациях», а не в ленте.
+            // «Лента», как в Instagram: истории, публикации друзей и подписок, публикации сообществ, люди.
             showStories(this.content);
+            showSocialFeed();
+            TextView people = text("Люди", 13, muted(), true);
+            people.setPadding(dp(4.0f), dp(10.0f), 0, dp(6.0f));
+            this.content.addView(people);
             showRecommendations();
         } else if (this.openFolder != null) {
             showFolder(this.openFolder);
@@ -3910,6 +3914,99 @@ public final class MainActivity extends Activity {
         showPosts(list, posts, null);
     }
 
+    /** Вкладка «Лента»: публикации друзей и подписок + публикации моих сообществ. */
+    private void showSocialFeed() {
+        if (!onlineAccount()) {
+            return;
+        }
+        final LinearLayout friends = column();
+        final LinearLayout communities = column();
+        this.content.addView(friends, new LinearLayout.LayoutParams(-1, -2));
+        this.content.addView(communities, new LinearLayout.LayoutParams(-1, -2));
+        serverCall("/v1/feed", null, result -> {
+            JSONArray posts = result.optJSONArray("posts");
+            JSONArray others = new JSONArray();
+            for (int i = 0; posts != null && i < posts.length(); i++) {
+                JSONObject post = posts.optJSONObject(i);
+                if (post != null && !post.optString("author").equals(user())) {
+                    others.put(post);
+                }
+            }
+            feedSection(friends, "Друзья и подписки", others);
+        }, null);
+        serverCall("/v1/communities/feed", null, result -> {
+            JSONArray posts = result.optJSONArray("posts");
+            if (posts == null || posts.length() == 0) {
+                return;
+            }
+            TextView header = text("Сообщества  ·  " + posts.length(), 13, muted(), true);
+            header.setPadding(dp(4.0f), dp(6.0f), 0, dp(6.0f));
+            communities.addView(header);
+            for (int i = 0; i < posts.length(); i++) {
+                JSONObject post = posts.optJSONObject(i);
+                if (post != null) {
+                    communityPostCard(communities, post);
+                }
+            }
+        }, null);
+    }
+
+    private void communityPostCard(LinearLayout parent, JSONObject post) {
+        LinearLayout card = newCard(parent);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        JSONObject community = new JSONObject();
+        try {
+            community.put("name", post.optString("communityName"));
+        } catch (JSONException ignored) {
+        }
+        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(34.0f), dp(34.0f));
+        badgeParams.setMarginEnd(dp(10.0f));
+        head.addView(communityBadge(community), badgeParams);
+        LinearLayout who = column();
+        who.addView(text(post.optString("communityName"), 14, ink(), true));
+        who.addView(text("@" + post.optString("author") + " · " + DateUtils.getRelativeTimeSpanString(post.optLong("time"), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS), 12, muted(), false));
+        head.addView(who, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        card.addView(head);
+        TextView body = text(post.optString("text"), 15, ink(), false);
+        body.setPadding(0, dp(10.0f), 0, 0);
+        card.addView(body);
+    }
+
+    /** Новая публикация в сообществе (только для участников). */
+    private void writeToCommunity(final JSONObject community) {
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(1);
+        LinearLayout panel = column();
+        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
+        panel.addView(text("Публикация в «" + community.optString("name") + "»", 18, ink(), true));
+        final EditText input = field("Что нового в сообществе?", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setSingleLine(false);
+        input.setMaxLines(6);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2000)});
+        panel.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        Button publish = button("Опубликовать", true);
+        LinearLayout.LayoutParams publishParams = new LinearLayout.LayoutParams(-1, -2);
+        publishParams.topMargin = dp(10.0f);
+        panel.addView(publish, publishParams);
+        publish.setOnClickListener(v -> {
+            String value = input.getText().toString().trim();
+            if (value.isEmpty()) {
+                return;
+            }
+            publish.setEnabled(false);
+            try {
+                serverCall("/v1/communities/posts", new JSONObject().put("id", community.optLong("id")).put("text", value), result -> {
+                    sheet.dismiss();
+                    Toast.makeText(this, "Опубликовано в «" + community.optString("name") + "»", Toast.LENGTH_SHORT).show();
+                }, () -> publish.setEnabled(true));
+            } catch (JSONException ignored) {
+            }
+        });
+        input.requestFocus();
+        showSheet(sheet, panel);
+    }
+
     private void showServerFeed() {
         final LinearLayout list = column();
         this.content.addView(list, new LinearLayout.LayoutParams(-1, -2));
@@ -3926,8 +4023,7 @@ public final class MainActivity extends Activity {
                     (post.optString("author").equals(user()) ? mine : others).put(post);
                 }
             }
-            feedSection(list, "Мои записи", mine);
-            feedSection(list, "Друзья и подписки", others);
+            feedSection(list, "Мои записи", mine); // записи друзей и сообществ — во вкладке «Лента»
         }, () -> {
             list.removeAllViews();
             newCard(list).addView(text("Нет связи с сервером", 14, muted(), false));
@@ -5093,6 +5189,16 @@ public final class MainActivity extends Activity {
             TextView mine = text("Вы владелец сообщества", 13, accent(), true);
             mine.setPadding(0, dp(14.0f), 0, 0);
             panel.addView(mine);
+        }
+        if (owner || joined) {
+            Button write = button("Написать в сообщество", true);
+            write.setOnClickListener(v -> {
+                sheet.dismiss();
+                writeToCommunity(community);
+            });
+            LinearLayout.LayoutParams writeParams = new LinearLayout.LayoutParams(-1, -2);
+            writeParams.topMargin = dp(10.0f);
+            panel.addView(write, writeParams);
         }
         showSheet(sheet, panel);
     }

@@ -23,7 +23,7 @@ final class PhoneServerStore extends SQLiteOpenHelper {
     private final Context context;
 
     PhoneServerStore(Context context) {
-        super(context.getApplicationContext(), "pulse-host.db", null, 7);
+        super(context.getApplicationContext(), "pulse-host.db", null, 8);
         this.context = context.getApplicationContext();
     }
 
@@ -37,6 +37,19 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         createModerationTables(db);
         createKeysTable(db);
         createCommunityTables(db);
+        createCommunityPostsTable(db);
+    }
+
+    private static void createCommunityPostsTable(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS community_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, community INTEGER NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS community_posts_community ON community_posts(community, id)");
+    }
+
+    private static final String COMMUNITY_POST_SELECT = "SELECT p.id, p.community, p.author, p.body, p.created, c.name, c.category FROM community_posts p JOIN communities c ON c.id = p.community ";
+
+    private static JSONObject communityPost(Cursor c) throws Exception {
+        return new JSONObject().put("id", c.getLong(0)).put("community", c.getLong(1)).put("author", c.getString(2)).put("text", c.getString(3))
+                .put("time", c.getLong(4)).put("communityName", c.getString(5)).put("category", c.getInt(6));
     }
 
     private static void createCommunityTables(SQLiteDatabase db) {
@@ -129,6 +142,9 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 7) {
             createCommunityTables(db);
+        }
+        if (oldVersion < 8) {
+            createCommunityPostsTable(db);
         }
     }
 
@@ -761,6 +777,39 @@ final class PhoneServerStore extends SQLiteOpenHelper {
             member.put("joined", System.currentTimeMillis());
             db.insertOrThrow("community_members", null, member);
             return communityView(db, user, id);
+        }
+        if (method.equals("POST") && path.equals("/v1/communities/posts")) {
+            Object rawId = input.opt("id");
+            String text = input.optString("text", "").trim();
+            if (!(rawId instanceof Integer || rawId instanceof Long) || text.isEmpty() || text.length() > 2000) {
+                throw new Failure(400);
+            }
+            long id = ((Number) rawId).longValue();
+            if (count(db, "SELECT COUNT(*) FROM communities WHERE id = ?", Long.toString(id)) == 0) {
+                throw new Failure(404);
+            }
+            if (count(db, "SELECT COUNT(*) FROM community_members WHERE community = ? AND name = ?", Long.toString(id), user) == 0) {
+                throw new Failure(403);
+            }
+            ContentValues values = new ContentValues();
+            values.put("community", id);
+            values.put("author", user);
+            values.put("body", text);
+            values.put("created", System.currentTimeMillis());
+            long postId = db.insertOrThrow("community_posts", null, values);
+            try (Cursor c = db.rawQuery(COMMUNITY_POST_SELECT + "WHERE p.id = ?", new String[]{Long.toString(postId)})) {
+                c.moveToFirst();
+                return communityPost(c);
+            }
+        }
+        if (method.equals("GET") && path.equals("/v1/communities/feed")) {
+            JSONArray posts = new JSONArray();
+            try (Cursor c = db.rawQuery(COMMUNITY_POST_SELECT + "WHERE EXISTS(SELECT 1 FROM community_members m WHERE m.community = p.community AND m.name = ?) ORDER BY p.id DESC LIMIT 50", new String[]{user})) {
+                while (c.moveToNext()) {
+                    posts.put(communityPost(c));
+                }
+            }
+            return new JSONObject().put("posts", posts);
         }
         if (method.equals("POST") && path.equals("/v1/communities/join")) {
             Object rawId = input.opt("id");

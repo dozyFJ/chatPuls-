@@ -42,6 +42,8 @@ export async function createServer({ file, adminToken }) {
   state.keys ??= {};
   state.communities ??= [];
   state.nextCommunity ??= 1;
+  state.communityPosts ??= [];
+  state.nextCommunityPost ??= 1;
   // Демо-сообщества: включаются переменной окружения LUNAX_DEMO=1 (один раз, если сообществ ещё нет).
   if (process.env.LUNAX_DEMO === '1' && state.communities.length === 0) {
     const demo = [['chatPuls Чат', 0, 'Общий чат пользователей chatPuls: знакомства и болтовня.'], ['Геймеры', 1, 'Во что играем, ищем тиммейтов.'],
@@ -227,6 +229,29 @@ export async function createServer({ file, adminToken }) {
         return { code: 200, body: community };
       });
       return reply(res, result.code, result.code === 200 ? communityView(result.body) : result.body);
+    }
+    // Публикации в сообществах: писать могут участники, лента — из сообществ, где я участник.
+    if (method === 'POST' && path === '/v1/communities/posts') {
+      const input = await json(req, res);
+      if (!input) return;
+      const text = typeof input.text === 'string' ? input.text.trim() : '';
+      if (!Number.isInteger(input.id) || !text || text.length > 2000) return reply(res, 400, { error: 'invalid post' });
+      const result = await change(next => {
+        const community = next.communities.find(c => c.id === input.id);
+        if (!community) return { code: 404, body: { error: 'not found' } };
+        if (!community.members.includes(user)) return { code: 403, body: { error: 'members only' } };
+        const post = { id: next.nextCommunityPost++, community: community.id, author: user, text, time: Date.now() };
+        next.communityPosts.push(post);
+        return { code: 200, body: { ...post, communityName: community.name, category: community.category } };
+      });
+      return reply(res, result.code, result.body);
+    }
+    if (method === 'GET' && path === '/v1/communities/feed') {
+      const mineIds = new Set(state.communities.filter(c => c.members.includes(user)).map(c => c.id));
+      const byId = new Map(state.communities.map(c => [c.id, c]));
+      const posts = state.communityPosts.filter(p => mineIds.has(p.community)).sort((a, b) => b.id - a.id).slice(0, 50)
+        .map(p => ({ ...p, communityName: byId.get(p.community).name, category: byId.get(p.community).category }));
+      return reply(res, 200, { posts });
     }
     if (method === 'POST' && path === '/v1/communities/join') {
       const input = await json(req, res);

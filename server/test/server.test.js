@@ -287,3 +287,26 @@ test('communities: create, list sections, join and leave', async () => {
     await f.cleanup();
   }
 });
+
+test('community posts: members only, feed from joined communities', async () => {
+  const f = await fixture();
+  const base = await f.start();
+  try {
+    const register = username => request(base, '/v1/register', { method: 'POST', data: { username, password: 'password-123' } });
+    const alice = (await register('alice')).body.token;
+    const bob = (await register('bob')).body.token;
+    const club = (await request(base, '/v1/communities', { method: 'POST', token: alice, data: { name: 'Клуб', category: 0 } })).body;
+    assert.equal((await request(base, '/v1/communities/posts', { method: 'POST', token: bob, data: { id: club.id, text: 'привет' } })).status, 403);
+    const post = await request(base, '/v1/communities/posts', { method: 'POST', token: alice, data: { id: club.id, text: 'Добро пожаловать' } });
+    assert.equal(post.status, 200);
+    assert.equal(post.body.communityName, 'Клуб');
+    assert.equal((await request(base, '/v1/communities/feed', { token: bob })).body.posts.length, 0);
+    await request(base, '/v1/communities/join', { method: 'POST', token: bob, data: { id: club.id, join: true } });
+    const feed = (await request(base, '/v1/communities/feed', { token: bob })).body.posts;
+    assert.equal(feed.length, 1);
+    assert.equal(feed[0].text, 'Добро пожаловать');
+  } finally {
+    await f.stop();
+    await f.cleanup();
+  }
+});
