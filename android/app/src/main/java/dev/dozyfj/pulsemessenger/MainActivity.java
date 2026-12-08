@@ -2230,8 +2230,9 @@ public final class MainActivity extends Activity {
         switch (server) {
             case NAV_PROFILE:
                 sink.group("Моя страница");
-                sink.channel("#", "Лента", () -> this.page == 6 && this.feedSection == PROFILE_FEED && !this.friendsOpen, () -> selectProfileTab(PROFILE_FEED));
-                sink.channel("☆", "Рекомендации", () -> this.page == 6 && this.feedSection == PROFILE_RECS && !this.friendsOpen, () -> selectProfileTab(PROFILE_RECS));
+                // «Вы» — своя страница (баннер, галерея, мои записи); «Лента» — истории, люди и рекомендации.
+                sink.channel("#", "Вы", () -> this.page == 6 && this.feedSection == PROFILE_FEED && !this.friendsOpen, () -> selectProfileTab(PROFILE_FEED));
+                sink.channel("☆", "Лента", () -> this.page == 6 && this.feedSection == PROFILE_RECS && !this.friendsOpen, () -> selectProfileTab(PROFILE_RECS));
                 // «Друзья» — счётчик на карточке профиля. Каналов нет — только сообщества.
                 break;
             case NAV_CHATS:
@@ -2441,6 +2442,8 @@ public final class MainActivity extends Activity {
 
     private static int tabIcon(String label) {
         switch (label) {
+            case "Вы":
+                return R.drawable.ic_feed_profile;
             case "Лента":
                 return R.drawable.ic_pulse_mark;
             case "Рекомендации":
@@ -3582,7 +3585,7 @@ public final class MainActivity extends Activity {
                     list.addView(stats);
                     JSONArray people = result.optJSONArray("people");
                     if (people == null || people.length() == 0) {
-                        newCard(list).addView(text("Пока никого. Найдите людей по chatId выше или загляните в «Рекомендации».", 14, muted(), false));
+                        newCard(list).addView(text("Пока никого. Найдите людей по chatId выше или загляните во вкладку «Лента».", 14, muted(), false));
                         return;
                     }
                     for (int i = 0; i < people.length(); i++) {
