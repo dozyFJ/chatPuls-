@@ -4484,6 +4484,47 @@ public final class MainActivity extends Activity {
         this.alphabetRail.bind(this.list, names);
     }
 
+    // Профили собеседников с сервера (фон и аватар) — кэш в памяти на 5 минут.
+    private final Map<String, JSONObject> peerProfiles = new java.util.HashMap<>();
+    private final Map<String, Long> peerProfileTimes = new java.util.HashMap<>();
+
+    /** Ставит в плитку фон из баннера профиля собеседника и его аватар (если своё фото чату не задано). */
+    private void applyPeerProfile(String name, ImageView banner, FrameLayout avatar) {
+        if (!onlineAccount()) {
+            return;
+        }
+        JSONObject cached = this.peerProfiles.get(name);
+        Long time = this.peerProfileTimes.get(name);
+        if (cached != null) {
+            showPeerProfile(name, cached, banner, avatar);
+        }
+        if (time != null && System.currentTimeMillis() - time < 300_000L) {
+            return;
+        }
+        this.peerProfileTimes.put(name, System.currentTimeMillis());
+        serverCall("/v1/profile?name=" + Uri.encode(name), null, profile -> {
+            this.peerProfiles.put(name, profile);
+            showPeerProfile(name, profile, banner, avatar);
+        }, null);
+    }
+
+    private void showPeerProfile(String name, JSONObject profile, ImageView banner, FrameLayout avatar) {
+        Bitmap cover = decodeBase64(profile.optString("cover"), "cover:" + name);
+        if (cover != null) {
+            banner.setImageBitmap(cover);
+        }
+        if (loadProfilePhoto(chatAvatarKey(name)) == null) {
+            Bitmap photo = decodeBase64(profile.optString("avatar"), "avatar:" + name);
+            if (photo != null) {
+                ImageView picture = new ImageView(this);
+                picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                picture.setImageBitmap(photo);
+                avatar.removeAllViews();
+                avatar.addView(picture, new FrameLayout.LayoutParams(-1, -1));
+            }
+        }
+    }
+
     /** Чаты плитками: сетка в 2 колонки, листается вниз. */
     private void renderChatGrid(List<String> names, Map<String, ChatStore.Message> latest, Map<String, Integer> unread) {
         LinearLayout row = null;
@@ -4498,11 +4539,11 @@ public final class MainActivity extends Activity {
             }
             ChatStore.Message preview = latest.get(name);
             int unreadCount = unread.getOrDefault(name, 0);
-            LinearLayout tile = column();
+            // Плитка: сверху баннер (фон профиля собеседника), аватар по центру поверх него, текст по центру.
+            FrameLayout tile = new FrameLayout(this);
             tile.setTag(name);
-            tile.setPadding(dp(14.0f), dp(14.0f), dp(14.0f), dp(12.0f));
-            tile.setMinimumHeight(dp(150.0f));
             tile.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), card(), null));
+            tile.setClipToOutline(true);
             tile.setFocusable(true);
             tile.setContentDescription("Чат " + name + (unreadCount > 0 ? ", непрочитанных: " + unreadCount : ""));
             tile.setOnClickListener(v -> {
@@ -4515,38 +4556,55 @@ public final class MainActivity extends Activity {
                 return true;
             });
             pop(tile, 0.96f);
-            LinearLayout top = new LinearLayout(this);
-            top.setGravity(Gravity.TOP);
-            top.addView(chatAvatar(name), new LinearLayout.LayoutParams(dp(52.0f), dp(52.0f)));
-            top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1.0f));
-            if (unreadCount > 0) {
-                TextView count = text(unreadCount > 99 ? "99+" : String.valueOf(unreadCount), 11, onAccent(), true);
-                count.setGravity(Gravity.CENTER);
-                count.setPadding(dp(6.0f), 0, dp(6.0f), 0);
-                count.setMinWidth(dp(22.0f));
-                count.setBackground(accentPill(11));
-                top.addView(count, new LinearLayout.LayoutParams(-2, dp(22.0f)));
-            }
-            tile.addView(top, new LinearLayout.LayoutParams(-1, -2));
+            ImageView banner = new ImageView(this);
+            banner.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            banner.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{primaryContainer(), secondaryContainer()}));
+            tile.addView(banner, new FrameLayout.LayoutParams(-1, dp(64.0f), Gravity.TOP));
+            LinearLayout body = column();
+            body.setGravity(Gravity.CENTER_HORIZONTAL);
+            body.setPadding(dp(10.0f), dp(30.0f), dp(10.0f), dp(12.0f));
+            tile.addView(body, new FrameLayout.LayoutParams(-1, -2));
+            FrameLayout ring = new FrameLayout(this);
+            GradientDrawable ringShape = new GradientDrawable();
+            ringShape.setShape(GradientDrawable.OVAL);
+            ringShape.setColor(containerHigh());
+            ring.setBackground(ringShape);
+            ring.setPadding(dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f));
+            FrameLayout avatar = chatAvatar(name);
+            ring.addView(avatar, new FrameLayout.LayoutParams(-1, -1));
+            body.addView(ring, new LinearLayout.LayoutParams(dp(62.0f), dp(62.0f)));
             TextView title = text(name, 15, ink(), true);
             title.setSingleLine(true);
             title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
-            titleParams.topMargin = dp(10.0f);
-            tile.addView(title, titleParams);
+            titleParams.topMargin = dp(8.0f);
+            body.addView(title, titleParams);
             TextView excerpt = text(preview != null ? preview.text() : "Нет сообщений", 13, unreadCount > 0 ? ink() : muted(), false);
             excerpt.setMaxLines(2);
             excerpt.setEllipsize(TextUtils.TruncateAt.END);
-            tile.addView(excerpt, new LinearLayout.LayoutParams(-1, -2));
+            excerpt.setGravity(Gravity.CENTER);
+            body.addView(excerpt, new LinearLayout.LayoutParams(-1, -2));
             if (preview != null) {
                 String when = DateUtils.isToday(preview.time())
                         ? DateFormat.getTimeFormat(this).format(Long.valueOf(preview.time()))
                         : DateFormat.getDateFormat(this).format(Long.valueOf(preview.time()));
                 TextView time = text(when, 11, muted(), false);
                 LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(-2, -2);
-                timeParams.topMargin = dp(6.0f);
-                tile.addView(time, timeParams);
+                timeParams.topMargin = dp(4.0f);
+                body.addView(time, timeParams);
             }
+            if (unreadCount > 0) {
+                TextView count = text(unreadCount > 99 ? "99+" : String.valueOf(unreadCount), 11, onAccent(), true);
+                count.setGravity(Gravity.CENTER);
+                count.setPadding(dp(6.0f), 0, dp(6.0f), 0);
+                count.setMinWidth(dp(22.0f));
+                count.setBackground(accentPill(11));
+                FrameLayout.LayoutParams countParams = new FrameLayout.LayoutParams(-2, dp(22.0f), Gravity.TOP | Gravity.END);
+                countParams.setMargins(0, dp(8.0f), dp(8.0f), 0);
+                tile.addView(count, countParams);
+            }
+            applyPeerProfile(name, banner, avatar);
             LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(0, -1, 1.0f);
             if (index % 2 == 1) {
                 tileParams.setMarginStart(dp(10.0f));
