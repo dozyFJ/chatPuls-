@@ -931,7 +931,8 @@ public final class MainActivity extends Activity {
                         && !containsTouch(this.scrollActions, event);
                 this.pullingRefresh = false;
                 this.swipedChat = null;
-                if (!this.feedOpen && this.peer == null && this.page == 0 && this.list != null && containsTouch(this.scroll, event)) {
+                // Свайп «В архив» по чату убран: он дублировал архив (вкладка «Архив» и долгое нажатие).
+                if (false && !this.feedOpen && this.peer == null && this.page == 0 && this.list != null && containsTouch(this.scroll, event)) {
                     for (int i = 0; i < this.list.getChildCount(); i++) {
                         View row = this.list.getChildAt(i);
                         Object tag = row.getTag();
@@ -2288,6 +2289,8 @@ public final class MainActivity extends Activity {
                 return R.drawable.ic_pulse_mark;
             case "Рекомендации":
                 return R.drawable.ic_star;
+            case "Архив":
+                return R.drawable.ic_archive;
             case "Каналы":
                 return R.drawable.ic_feed_channels;
             case "Друзья":
@@ -4316,6 +4319,24 @@ public final class MainActivity extends Activity {
         parent.addView(box, new LinearLayout.LayoutParams(-1, -2));
     }
 
+    /** Вкладки под поиском: Все чаты · Архив. */
+    private void addChatTabs() {
+        LinearLayout row = new LinearLayout(this);
+        row.setBackground(tabDivider());
+        String[] labels = {"Все чаты", "Архив"};
+        for (int i = 0; i < labels.length; i++) {
+            final int filter = i == 0 ? 0 : 2;
+            boolean on = i == 0 ? this.chatFilter != 2 : this.chatFilter == 2;
+            TextView tab = tabLabel(labels[i], on);
+            tab.setBackground(on ? tabUnderline() : null);
+            tab.setOnClickListener(v -> selectHeaderFilter(filter));
+            row.addView(tab, new LinearLayout.LayoutParams(-2, dp(44.0f)));
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(6.0f);
+        this.content.addView(row, params);
+    }
+
     // Плашка поиска над чатами, как в Telegram: нажатие открывает поиск по всему приложению.
     private void addChatSearchPill() {
         LinearLayout pill = new LinearLayout(this);
@@ -4341,7 +4362,8 @@ public final class MainActivity extends Activity {
 
     private void showChats() {
         if (this.page == 0) {
-            addChatSearchPill(); // «Архив» — пилюлей сверху, отдельная карточка не нужна
+            addChatSearchPill();
+            addChatTabs();
         }
         this.list = column();
         this.content.addView(this.list, new LinearLayout.LayoutParams(-1, -2));
@@ -4382,8 +4404,24 @@ public final class MainActivity extends Activity {
         }
         Map<String, ChatStore.Message> latest = this.page == 0 ? this.store.latestMessages(owner(), user()) : Collections.emptyMap();
         Map<String, Integer> unread = this.page == 0 ? this.store.unreadByPeer(owner(), user()) : Collections.emptyMap();
+        // «Все чаты»: разделы — сначала непрочитанные, потом прочитанные.
+        final boolean sections = this.page == 0 && filter == 0;
+        if (sections) {
+            final Map<String, Integer> counts = unread;
+            names.sort(Comparator.comparingInt(n -> counts.getOrDefault(n, 0) > 0 ? 0 : 1));
+        }
+        Boolean lastGroup = null;
         // Плитки (renderChatGrid) пользователь попробовал и вернул список.
         for (final String name : names) {
+            if (sections) {
+                boolean group = unread.getOrDefault(name, 0) > 0;
+                if (lastGroup == null || lastGroup != group) {
+                    lastGroup = group;
+                    TextView header = text(group ? "Непрочитанные" : "Прочитанные", 13, muted(), true);
+                    header.setPadding(dp(6.0f), dp(10.0f), 0, dp(4.0f));
+                    this.list.addView(header);
+                }
+            }
             LinearLayout linearLayout = new LinearLayout(this);
             linearLayout.setGravity(Gravity.CENTER_VERTICAL);
             // Ровный список как в Telegram: без карточек, фон страницы (непрозрачный — для свайпа).
