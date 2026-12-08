@@ -185,6 +185,7 @@ public final class MainActivity extends Activity {
     private boolean pullingRefresh;
     private View pulseBrand;
     private ImageView settingsButton;
+    private TextView brandText;
     // Нижний док: 5 разделов. Контакты и архив — в меню-бургере,
     // уведомления и настройки — в шапке.
     // «Клипы» скрыты (страница 5 осталась в коде, вернём, когда будет сервер для видео).
@@ -1487,6 +1488,7 @@ public final class MainActivity extends Activity {
         badge.setContentDescription("chatPuls");
         // Лого — только текст «chatPuls», без значка.
         TextView wordmark = text("chatPuls", 19, headerInk(), true);
+        this.brandText = wordmark;
         wordmark.setLetterSpacing(-0.01f);
         badge.addView(wordmark);
         return badge;
@@ -6085,6 +6087,25 @@ public final class MainActivity extends Activity {
         showDialog(new AlertDialog.Builder(this).setTitle(label).setMessage("Звонки пока недоступны.").setPositiveButton("Закрыть", (DialogInterface.OnClickListener) null).create());
     }
 
+    private String sectionTitle() {
+        switch (this.page) {
+            case 1:
+                return "Контакты";
+            case 2:
+                return "Настройки";
+            case 4:
+                return "Сообщества";
+            case 5:
+                return "Клипы";
+            case 6:
+                return this.friendsOpen ? "Друзья" : "Профиль";
+            case 7:
+                return "Звонки";
+            default:
+                return this.chatFilter == 2 ? "Архив" : "Чаты";
+        }
+    }
+
     private void updateHeader() {
         if (this.headerTitle == null || this.updates == null) {
             return;
@@ -6105,6 +6126,9 @@ public final class MainActivity extends Activity {
         boolean mainHeader = chatHeader && !this.searchMode;
         this.headerMenuButton.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
         this.pulseBrand.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
+        if (this.brandText != null) {
+            this.brandText.setText(sectionTitle()); // вместо лого — название раздела
+        }
         this.headerTitle.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.status.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.notificationsButton.setVisibility(chatHeader ? View.VISIBLE : View.GONE);
