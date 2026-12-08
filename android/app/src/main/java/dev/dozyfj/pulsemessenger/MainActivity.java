@@ -647,7 +647,7 @@ public final class MainActivity extends Activity {
         b.setTextColor(primary ? onAccent() : ink());
         // Кнопки — полностью круглые «пилюли».
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x33FFFFFF : 0x26303030), primary ? accentPill(24) : surface(secondaryContainer(), 24, 0), null));
-        return b;
+        return pop(b, 0.95f);
     }
 
     private void applySystemBarColors(int background) {
@@ -737,6 +737,7 @@ public final class MainActivity extends Activity {
         this.searchButton.setTooltipText("Поиск");
         this.searchButton.setFocusable(true);
         this.searchButton.setOnClickListener(v -> openSearch());
+        pop(this.searchButton, 0.86f);
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
         this.notificationsButton = new ImageView(this);
         this.notificationsButton.setBackground(headerRipple());
@@ -747,6 +748,7 @@ public final class MainActivity extends Activity {
         this.notificationsButton.setContentDescription("Уведомления");
         this.notificationsButton.setFocusable(true);
         this.notificationsButton.setOnClickListener(v -> showDrawer(true, true));
+        pop(this.notificationsButton, 0.86f);
         LinearLayout.LayoutParams notificationParams = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
         headingRow.addView(this.notificationsButton, notificationParams);
         headingRow.addView(this.searchButton, searchParams);
@@ -905,8 +907,7 @@ public final class MainActivity extends Activity {
         action.setTextColor(onAccent());
         GradientDrawable pill = accentPill(28);
         action.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x33303030 : 0x33FFFFFF), pill, null));
-        action.setStateListAnimator(null);
-        return action;
+        return pop(action, 0.93f);
     }
 
     @Override
@@ -1184,6 +1185,7 @@ public final class MainActivity extends Activity {
             menu.dismiss();
             action.run();
         });
+        pop(row, 0.97f);
         panel.addView(row, new LinearLayout.LayoutParams(-1, dp(52.0f)));
     }
 
@@ -1226,6 +1228,15 @@ public final class MainActivity extends Activity {
         this.revealedChat = null;
         this.content.removeAllViews();
         this.compose.removeAllViews();
+        String key = renderKey();
+        if (!key.equals(this.lastRenderKey)) {
+            // Смена экрана: лёгкий fade + сдвиг снизу.
+            this.lastRenderKey = key;
+            this.content.setAlpha(0.0f);
+            this.content.setTranslationY(dp(10.0f));
+            this.content.animate().alpha(1.0f).translationY(0.0f).setDuration(170L)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
         this.list = null;
         this.messageInput = null;
         this.updateText = null;
@@ -1246,7 +1257,11 @@ public final class MainActivity extends Activity {
             this.createButton.setText("+  " + label);
             this.createButton.setContentDescription(label);
         }
+        boolean fabWasVisible = this.createButton.getVisibility() == View.VISIBLE;
         this.createButton.setVisibility(showFab ? View.VISIBLE : View.GONE);
+        if (showFab && !fabWasVisible) {
+            popIn(this.createButton, 0.6f);
+        }
         FrameLayout.LayoutParams refreshHintParams = (FrameLayout.LayoutParams) this.pullRefreshHint.getLayoutParams();
         refreshHintParams.bottomMargin = dp(showFab ? 80.0f : 12.0f);
         this.pullRefreshHint.setLayoutParams(refreshHintParams);
@@ -1400,6 +1415,41 @@ public final class MainActivity extends Activity {
         render();
     }
 
+    // ---- Анимации: быстрые и лёгкие ----
+    private String lastRenderKey = "";
+    private int lastDockServer = -1;
+
+    /** «Поп» при нажатии: кнопка чуть сжимается и пружинит обратно. */
+    private <T extends View> T pop(T view, float pressedScale) {
+        android.animation.StateListAnimator states = new android.animation.StateListAnimator();
+        android.animation.ObjectAnimator down = android.animation.ObjectAnimator.ofPropertyValuesHolder(view,
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, pressedScale),
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, pressedScale));
+        down.setDuration(70L);
+        android.animation.ObjectAnimator up = android.animation.ObjectAnimator.ofPropertyValuesHolder(view,
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1.0f),
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.0f));
+        up.setDuration(260L);
+        up.setInterpolator(new android.view.animation.OvershootInterpolator(3.0f));
+        states.addState(new int[]{android.R.attr.state_pressed}, down);
+        states.addState(new int[0], up);
+        view.setStateListAnimator(states);
+        return view;
+    }
+
+    /** Пружинистое появление (масштаб из меньшего). */
+    private void popIn(View view, float from) {
+        view.setScaleX(from);
+        view.setScaleY(from);
+        view.animate().scaleX(1.0f).scaleY(1.0f).setDuration(260L)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(2.5f)).start();
+    }
+
+    private String renderKey() {
+        return this.page + "|" + this.peer + "|" + this.allChatsTab + "|" + this.feedSection + "|" + this.settingsTab + "|"
+                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.clipRecommendations;
+    }
+
     /** Векторная иконка по центру кнопки вместо символа из шрифта. */
     private <T extends TextView> T iconOnly(T view, int icon, int sizeDp, int tint) {
         view.setText("");
@@ -1409,7 +1459,7 @@ public final class MainActivity extends Activity {
         layer.setLayerGravity(0, Gravity.CENTER);
         layer.setLayerSize(0, dp(sizeDp), dp(sizeDp));
         view.setForeground(layer);
-        return view;
+        return pop(view, 0.86f);
     }
 
     private static final int[] AVATAR_COLORS = {0xFF10B981, 0xFF0EA5E9, 0xFFF59E0B, 0xFFEF4444, 0xFF8B5CF6, 0xFFEC4899, 0xFF14B8A6};
@@ -2135,6 +2185,7 @@ public final class MainActivity extends Activity {
             item.setTooltipText(NAV_TITLES[i]);
             item.setFocusable(true);
             item.setOnClickListener(v -> openNavServer(server));
+            pop(item, 0.88f);
             FrameLayout bubble = new FrameLayout(this);
             bubble.setBackground(selected ? accentPill(14) : glass(14));
             int tint = selected ? onAccent() : ink();
@@ -2150,6 +2201,9 @@ public final class MainActivity extends Activity {
             }
             int bubbleSize = Math.min(dp(46.0f), dockItemWidth - dp(4.0f));
             item.addView(bubble, new FrameLayout.LayoutParams(bubbleSize, bubbleSize, Gravity.CENTER));
+            if (selected && server != this.lastDockServer) {
+                popIn(bubble, 0.8f);
+            }
             if (server == NAV_CHATS && unreadTotal > 0) {
                 TextView count = text(unreadTotal > 99 ? "99+" : String.valueOf(unreadTotal), 10, Color.WHITE, true);
                 count.setGravity(Gravity.CENTER);
@@ -2165,6 +2219,7 @@ public final class MainActivity extends Activity {
             }
             this.sideRail.addView(item, new LinearLayout.LayoutParams(dockItemWidth, dp(54.0f)));
         }
+        this.lastDockServer = current;
         if (current == NAV_CALLS) {
             return; // У звонков свои фильтры над списком.
         }
@@ -2214,6 +2269,7 @@ public final class MainActivity extends Activity {
         tab.setGravity(Gravity.CENTER);
         tab.setSingleLine(true);
         tab.setPadding(dp(12.0f), 0, dp(12.0f), 0);
+        pop(tab, 0.93f);
         int icon = tabIcon(label);
         if (icon != 0) {
             Drawable drawable = getDrawable(icon).mutate();
@@ -3539,6 +3595,7 @@ public final class MainActivity extends Activity {
         more.setImageTintList(ColorStateList.valueOf(muted()));
         row.addView(more, new LinearLayout.LayoutParams(dp(18.0f), dp(18.0f)));
         row.setOnClickListener(v -> selectAllChatsTab(2));
+        pop(row, 0.97f);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(64.0f));
         params.bottomMargin = dp(12.0f);
         this.content.addView(row, params);
@@ -4299,6 +4356,7 @@ public final class MainActivity extends Activity {
         pill.setContentDescription("Поиск");
         pill.setFocusable(true);
         pill.setOnClickListener(v -> openSearch());
+        pop(pill, 0.97f);
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_search);
         icon.setImageTintList(ColorStateList.valueOf(muted()));
@@ -4371,6 +4429,7 @@ public final class MainActivity extends Activity {
                 chatActions(name);
                 return true;
             });
+            pop(linearLayout2, 0.98f);
             linearLayout2.setOnClickListener(v -> {
                 this.peer = name;
                 this.page = 0;
