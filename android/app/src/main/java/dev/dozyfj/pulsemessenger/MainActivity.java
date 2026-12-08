@@ -5398,7 +5398,7 @@ public final class MainActivity extends Activity {
                     refreshChats();
                     break;
                 case 4:
-                    reportAbuse(name, null);
+                    reportAbuse(name, null, null);
                     break;
                 case 5:
                     showUserProfile(name);
@@ -5710,7 +5710,7 @@ public final class MainActivity extends Activity {
             if (!mine && message.status() == ChatStore.DELIVERED && onlineAccount()) {
                 bubble.setLongClickable(true);
                 bubble.setOnLongClickListener(v -> {
-                    reportAbuse(message.from(), message.id());
+                    reportAbuse(message.from(), message.id(), message.text());
                     return true;
                 });
             }
@@ -6149,14 +6149,14 @@ public final class MainActivity extends Activity {
     private static final String[] REPORT_REASONS = {"Спам", "Оскорбления", "Мошенничество", "Неприемлемый контент", "Другое"};
 
     /** Жалоба модератору сервера: на пользователя или на конкретное сообщение. */
-    private void reportAbuse(final String target, final String messageId) {
+    private void reportAbuse(final String target, final String messageId, final String messageText) {
         final String base = this.preferences.getString("server", "");
         final String token = this.preferences.getString("token", "");
         actionSheet(messageId == null ? "Пожаловаться на " + target : "Пожаловаться на сообщение",
                 REPORT_REASONS, (dialog, which) -> this.worker.execute(() -> {
                     String result;
                     try {
-                        new PulseApi(base, token).report(target, messageId, REPORT_REASONS[which]);
+                        new PulseApi(base, token).report(target, messageId, REPORT_REASONS[which], messageText);
                         result = "Жалоба отправлена модератору";
                     } catch (PulseApi.ApiError e) {
                         result = e.code == 429 ? "Слишком много жалоб, подождите" : e.code == 404 ? "Сообщение уже удалено" : "Не удалось отправить жалобу";
@@ -6653,6 +6653,21 @@ public final class MainActivity extends Activity {
             boolean changed = false;
             try {
                 PulseApi api = new PulseApi(base, token);
+                // Сквозное шифрование: свой публичный ключ — на сервер, сообщения — зашифрованы для собеседника.
+                E2E crypto = new E2E(this, currentOwner);
+                try {
+                    crypto.ensureUploaded(api, base);
+                    api.useCrypto(crypto, currentUser, base);
+                } catch (PulseApi.ApiError e) {
+                    if (e.code == 401 || e.code == 403) {
+                        throw e;
+                    }
+                    // старый сервер без /v1/keys — работаем без шифрования
+                } catch (Exception e) {
+                    if (e instanceof java.io.IOException) {
+                        throw e;
+                    }
+                }
                 for (ChatStore.Message message : this.store.pending(currentOwner)) {
                     if (this.store.isBlocked(currentOwner, message.to())) {
                         continue;

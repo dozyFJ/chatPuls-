@@ -149,9 +149,41 @@ final class PulseApi {
         return new ChatStore.Message(json.getString("id"), json.getString("from"), json.getString("to"), json.getString("text"), json.getLong("time"), json.getLong("sequence"), 0, VoiceNote.readAudio(json));
     }
 
+    // Сквозное шифрование (необязательно): если задано — текст шифруется перед отправкой и расшифровывается при получении.
+    private E2E crypto;
+    private String self = "";
+    private String server = "";
+
+    void useCrypto(E2E crypto, String self, String server) {
+        this.crypto = crypto;
+        this.self = self;
+        this.server = server;
+    }
+
+    private ChatStore.Message withText(ChatStore.Message m, String text) {
+        return new ChatStore.Message(m.id(), m.from(), m.to(), text, m.time(), m.sequence(), m.status(), m.audio());
+    }
+
+    private ChatStore.Message decrypted(ChatStore.Message m) {
+        if (this.crypto == null || !m.text().startsWith(E2E.PREFIX)) {
+            return m;
+        }
+        String other = m.from().equals(this.self) ? m.to() : m.from();
+        String plain = this.crypto.decrypt(m.text(), this.crypto.peerKey(this, this.server, other));
+        return withText(m, plain != null ? plain : "[Зашифрованное сообщение — не удалось расшифровать]");
+    }
+
     ChatStore.Message send(ChatStore.Message message) throws Exception {
-        JSONObject body = new JSONObject().put("id", message.id()).put("to", message.to()).put("text", message.text());
-        return message.audio().isEmpty() ? parseMessage(request("/v1/messages", body)) : parseMessage(request("/v1/voice", body.put("audio", message.audio())));
+        String text = message.text();
+        if (this.crypto != null && message.audio().isEmpty()) {
+            String peer = this.crypto.peerKey(this, this.server, message.to());
+            if (peer != null) {
+                text = this.crypto.encrypt(text, peer);
+            }
+        }
+        JSONObject body = new JSONObject().put("id", message.id()).put("to", message.to()).put("text", text);
+        ChatStore.Message sent = message.audio().isEmpty() ? parseMessage(request("/v1/messages", body)) : parseMessage(request("/v1/voice", body.put("audio", message.audio())));
+        return withText(sent, message.text()); // локально храним открытый текст
     }
 
     /** Пачка синхронизации: новые сообщения и удалённые модератором (from, id). */
@@ -162,7 +194,7 @@ final class PulseApi {
         JSONArray array = response.getJSONArray("messages");
         List<ChatStore.Message> messages = new ArrayList<>();
         for (int i = 0; i < array.length(); i++) {
-            messages.add(parseMessage(array.getJSONObject(i)));
+            messages.add(decrypted(parseMessage(array.getJSONObject(i))));
         }
         List<String[]> removed = new ArrayList<>();
         long cursor = removedAfter;
@@ -175,10 +207,13 @@ final class PulseApi {
         return new Batch(messages, removed, cursor);
     }
 
-    void report(String target, String messageId, String reason) throws Exception {
+    void report(String target, String messageId, String reason, String text) throws Exception {
         JSONObject body = new JSONObject().put("to", target).put("reason", reason);
         if (messageId != null) {
             body.put("id", messageId);
+        }
+        if (text != null && !text.isEmpty()) {
+            body.put("text", text.length() > 2000 ? text.substring(0, 2000) : text); // для зашифрованных сообщений модератор видит текст от заявителя
         }
         request("/v1/reports", body);
     }

@@ -231,3 +231,30 @@ test('pulse of friendship: follows, levels, audiences, feed, stories, profiles',
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('end-to-end encryption: public keys, long ciphertext, reports carry reporter text', async () => {
+  const f = await fixture();
+  const base = await f.start();
+  try {
+    const register = username => request(base, '/v1/register', { method: 'POST', data: { username, password: 'password-123' } });
+    const alice = (await register('alice')).body.token;
+    const bob = (await register('bob')).body.token;
+    const key = Buffer.alloc(91, 7).toString('base64');
+    assert.equal((await request(base, '/v1/keys?name=alice', { token: bob })).status, 404);
+    assert.equal((await request(base, '/v1/keys', { method: 'POST', token: alice, data: { key: 'short' } })).status, 400);
+    assert.equal((await request(base, '/v1/keys', { method: 'POST', token: alice, data: { key } })).status, 200);
+    const fetched = await request(base, '/v1/keys?name=alice', { token: bob });
+    assert.equal(fetched.status, 200);
+    assert.equal(fetched.body.key, key);
+    const cipher = 'e2e1:' + 'A'.repeat(6000);
+    const id = randomUUID();
+    assert.equal((await request(base, '/v1/messages', { method: 'POST', token: alice, data: { id, to: 'bob', text: cipher } })).status, 200);
+    assert.equal((await request(base, '/v1/messages', { method: 'POST', token: alice, data: { id: randomUUID(), to: 'bob', text: 'x'.repeat(6000) } })).status, 400);
+    assert.equal((await request(base, '/v1/reports', { method: 'POST', token: bob, data: { to: 'alice', id, reason: 'Спам', text: 'плохие слова' } })).status, 200);
+    const saved = JSON.parse(await readFile(f.file, 'utf8'));
+    assert.equal(saved.reports.at(-1).text, '[расшифровано заявителем] плохие слова');
+  } finally {
+    await f.stop();
+    await f.cleanup();
+  }
+});

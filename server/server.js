@@ -39,6 +39,7 @@ export async function createServer({ file, adminToken }) {
   state.posts ??= [];
   state.nextPost ??= 1;
   state.stories ??= {};
+  state.keys ??= {};
   let createdAdminToken = null;
   if (adminToken !== undefined) {
     if (!adminPattern.test(adminToken)) throw new Error('admin token must be 64 hex characters');
@@ -168,6 +169,21 @@ export async function createServer({ file, adminToken }) {
       const people = Object.keys(state.users).filter(n => n !== user && n.includes(query) && !Object.hasOwn(state.banned, n))
         .map(n => person(user, n)).sort((a, b) => b.pulse - a.pulse || a.name.localeCompare(b.name)).slice(0, 50);
       return reply(res, 200, { people });
+    }
+    // Сквозное шифрование: публичный ключ (EC P-256, X.509, base64). Сервер хранит только публичные ключи.
+    if (method === 'POST' && path === '/v1/keys') {
+      const input = await json(req, res);
+      if (!input) return;
+      if (typeof input.key !== 'string' || input.key.length < 60 || input.key.length > 300 || !base64Pattern.test(input.key))
+        return reply(res, 400, { error: 'invalid key' });
+      await change(next => { next.keys[user] = { key: input.key, time: Date.now() }; });
+      return reply(res, 200, { ok: true });
+    }
+    if (method === 'GET' && path === '/v1/keys') {
+      const name = normalized(url.searchParams.get('name') || '');
+      const entry = state.keys[name];
+      if (!Object.hasOwn(state.users, name) || !entry) return reply(res, 404, { error: 'not found' });
+      return reply(res, 200, { name, key: entry.key });
     }
     if (method === 'GET' && path === '/v1/friends') {
       const all = new Set([...Object.keys(state.follows[user] || {})]);
@@ -462,6 +478,11 @@ export async function createServer({ file, adminToken }) {
             const message = next.messages.find(m => m.from === target && m.to === user && m.id === messageId);
             if (!message) return 404;
             text = message.text;
+            // Зашифрованное сообщение сервер прочитать не может — текст присылает сам заявитель.
+            if (text.startsWith('e2e1:')) {
+              text = typeof input.text === 'string' && input.text.trim()
+                ? '[расшифровано заявителем] ' + input.text.trim().slice(0, 2000) : '[зашифровано]';
+            }
           }
           next.reports.push({ id: next.nextReport++, reporter: user, target, messageId, text, reason, time: Date.now(), status: 'open' });
           return 200;
@@ -474,7 +495,8 @@ export async function createServer({ file, adminToken }) {
         if (!input || typeof input !== 'object' || Array.isArray(input)) return reply(res, 400, { error: 'invalid request' });
         const to = normalized(input.to);
         if (!validUser(to) || to === user || typeof input.id !== 'string' || !idPattern.test(input.id)
-            || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 2000)
+            || typeof input.text !== 'string' || !input.text.trim()
+            || input.text.length > (input.text.startsWith('e2e1:') ? 12000 : 2000))
           return reply(res, 400, { error: 'invalid message' });
         const result = await change(next => {
           if (!Object.hasOwn(next.users, to)) return { code: 404, body: { error: 'recipient not found' } };

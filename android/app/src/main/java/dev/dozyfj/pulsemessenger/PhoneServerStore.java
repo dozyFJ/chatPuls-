@@ -23,7 +23,7 @@ final class PhoneServerStore extends SQLiteOpenHelper {
     private final Context context;
 
     PhoneServerStore(Context context) {
-        super(context.getApplicationContext(), "pulse-host.db", null, 5);
+        super(context.getApplicationContext(), "pulse-host.db", null, 6);
         this.context = context.getApplicationContext();
     }
 
@@ -35,6 +35,11 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX messages_sender ON messages(sender,sequence)");
         db.execSQL("CREATE INDEX messages_recipient ON messages(recipient,sequence)");
         createModerationTables(db);
+        createKeysTable(db);
+    }
+
+    private static void createKeysTable(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS e2e_keys (name TEXT PRIMARY KEY, pubkey TEXT NOT NULL, created INTEGER NOT NULL)");
     }
 
     private static void createModerationTables(SQLiteDatabase db) {
@@ -62,6 +67,9 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 5) {
             createSocialTables(db);
+        }
+        if (oldVersion < 6) {
+            createKeysTable(db);
         }
     }
 
@@ -238,7 +246,7 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         String to = ((String) rawTo).trim().toLowerCase(Locale.ROOT);
         String id = (String) rawId;
         String text = (String) rawText;
-        if (!validName(to) || to.equals(user) || !id.matches("[a-f0-9-]{36}") || text.trim().isEmpty() || text.length() > 2000) {
+        if (!validName(to) || to.equals(user) || !id.matches("[a-f0-9-]{36}") || text.trim().isEmpty() || text.length() > (text.startsWith("e2e1:") ? 12000 : 2000)) {
             throw new Failure(400);
         }
         SQLiteDatabase db = getWritableDatabase();
@@ -408,6 +416,11 @@ final class PhoneServerStore extends SQLiteOpenHelper {
                     throw new Failure(404);
                 }
                 text = c.getString(0);
+            }
+            // Зашифрованное сообщение сервер прочитать не может — текст присылает сам заявитель.
+            if (text.startsWith("e2e1:")) {
+                String told = input.optString("text", "").trim();
+                text = told.isEmpty() ? "[зашифровано]" : "[расшифровано заявителем] " + (told.length() > 2000 ? told.substring(0, 2000) : told);
             }
         }
         ContentValues values = new ContentValues();
@@ -651,6 +664,27 @@ final class PhoneServerStore extends SQLiteOpenHelper {
     /** Обрабатывает запросы соцчасти; null — путь не относится к ней. */
     synchronized JSONObject social(String user, String method, String path, java.util.Map<String, String> params, JSONObject input) throws Exception {
         SQLiteDatabase db = getWritableDatabase();
+        if (method.equals("POST") && path.equals("/v1/keys")) {
+            String key = input.optString("key", "");
+            if (key.length() < 60 || key.length() > 300 || !key.matches("[A-Za-z0-9+/]*={0,2}")) {
+                throw new Failure(400);
+            }
+            ContentValues values = new ContentValues();
+            values.put("name", user);
+            values.put("pubkey", key);
+            values.put("created", System.currentTimeMillis());
+            db.insertWithOnConflict("e2e_keys", null, values, SQLiteDatabase.CONFLICT_REPLACE);
+            return new JSONObject().put("ok", true);
+        }
+        if (method.equals("GET") && path.equals("/v1/keys")) {
+            String name = params.getOrDefault("name", "").trim().toLowerCase(Locale.ROOT);
+            try (Cursor c = db.rawQuery("SELECT pubkey FROM e2e_keys WHERE name = ?", new String[]{name})) {
+                if (!userExists(name) || !c.moveToFirst()) {
+                    throw new Failure(404);
+                }
+                return new JSONObject().put("name", name).put("key", c.getString(0));
+            }
+        }
         if (method.equals("GET") && path.equals("/v1/people")) {
             String query = params.getOrDefault("q", "").trim().toLowerCase(Locale.ROOT);
             List<JSONObject> people = new ArrayList<>();
