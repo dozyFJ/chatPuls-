@@ -4,7 +4,9 @@
 
 ## Что это за проект
 
-**chatPuls** (бывш. Pulse Messenger) — Android-мессенджер на Java без фреймворков: весь UI строится кодом, XML-разметки нет.
+> **Название — LunaX** (админка — «LunaX Admin»). Во всех текстах интерфейса пиши LunaX. Технические имена **не меняй**: репозиторий `dozyFJ/chatPuls-`, пакеты `dev.dozyfj.pulsemessenger` / `dev.dozyfj.chatpuls.admin`, файлы APK `PulseMessenger-*.apk` / `chatPuls-Admin-*.apk`, строка `"chatPuls-e2e1"` в `E2E.java` (это соль ключа шифрования — смена сломает расшифровку всех сообщений).
+
+**LunaX** (с 0.6.0; раньше chatPuls, ещё раньше Pulse Messenger) — Android-мессенджер на Java без фреймворков: весь UI строится кодом, XML-разметки нет.
 
 - `android/app` — приложение **chatPuls**, пакет `dev.dozyfj.pulsemessenger`.
 - `android/admin` — приложение **chatPuls Admin** для модерации, пакет `dev.dozyfj.chatpuls.admin`.

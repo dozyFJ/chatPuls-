@@ -122,7 +122,7 @@ final class PulseCalls {
     void call(String peer) {
         Account account = this.currentAccount.get();
         if (account == null) {
-            toast("Для звонка войдите на сервер Pulse");
+            toast("Для звонка войдите на сервер LunaX");
             return;
         }
         if (this.active != null || this.permissionTarget != null) {

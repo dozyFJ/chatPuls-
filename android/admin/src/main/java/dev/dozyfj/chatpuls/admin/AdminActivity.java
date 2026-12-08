@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** chatPuls Admin: модерация сервера chatPuls — обзор, жалобы, пользователи. */
+/** LunaX Admin: модерация сервера chatPuls — обзор, жалобы, пользователи. */
 public final class AdminActivity extends Activity {
     private static final int OVERVIEW = 0;
     private static final int REPORTS = 1;
@@ -123,7 +123,7 @@ public final class AdminActivity extends Activity {
 
     private void onUpdateChanged() {
         if (this.updates.takeOffer() && !isDestroyed()) {
-            new AlertDialog.Builder(this).setTitle("Обновление chatPuls Admin")
+            new AlertDialog.Builder(this).setTitle("Обновление LunaX Admin")
                     .setMessage("Версия " + this.updates.update().name() + " скачана и проверена. Установить?")
                     .setNegativeButton("Позже", null)
                     .setPositiveButton("Установить", (dialog, which) -> requestInstall()).show();
@@ -339,15 +339,15 @@ public final class AdminActivity extends Activity {
         root.setPadding(dp(22.0f), dp(40.0f), dp(22.0f), dp(24.0f));
         scroll.addView(root);
         setContentView(scroll);
-        root.addView(text("chatPuls Admin", 26, ink(), true));
-        TextView hint = text("В chatPuls на телефоне-сервере откройте «Настройки → Сервер на этом телефоне → Ключ администратора» и нажмите «Поделиться», выбрав chatPuls Admin. "
+        root.addView(text("LunaX Admin", 26, ink(), true));
+        TextView hint = text("В LunaX на телефоне-сервере откройте «Настройки → Сервер на этом телефоне → Ключ администратора» и нажмите «Поделиться», выбрав LunaX Admin. "
                 + "Для Node.js-сервера ключ печатается в консоли при первом запуске.", 14, muted(), false);
         hint.setPadding(0, dp(8.0f), 0, dp(18.0f));
         root.addView(hint);
         LinearLayout account = card();
         root.addView(account);
         account.addView(text("Войти аккаунтом", 16, ink(), true));
-        TextView accountHint = text("Для админов и главного админа: тот же chatId и пароль, что в chatPuls.", 13, muted(), false);
+        TextView accountHint = text("Для админов и главного админа: тот же chatId и пароль, что в LunaX.", 13, muted(), false);
         accountHint.setPadding(0, dp(4.0f), 0, dp(4.0f));
         account.addView(accountHint);
         EditText accountServer = field("Адрес сервера (https://…)", this.preferences.getString("server", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
@@ -416,7 +416,7 @@ public final class AdminActivity extends Activity {
                     new AdminApi(base, secret, null).get("/v1/admin/stats");
                 } catch (AdminApi.Failure failure) {
                     error = failure.code == 401 ? "Неверный ключ" : failure.code == 429 ? "Слишком много попыток, подождите минуту"
-                            : failure.code == 404 ? "Сервер не поддерживает модерацию — обновите chatPuls" : "Ошибка сервера " + failure.code;
+                            : failure.code == 404 ? "Сервер не поддерживает модерацию — обновите LunaX" : "Ошибка сервера " + failure.code;
                 } catch (Exception e) {
                     error = "Не удалось подключиться: " + e.getMessage();
                 }
@@ -464,7 +464,7 @@ public final class AdminActivity extends Activity {
             } catch (AdminApi.Failure failure) {
                 error = failure.code == 401 ? (token == null ? "Неверный chatId или пароль" : "У этого аккаунта нет прав модератора")
                         : failure.code == 403 ? "Аккаунт заблокирован" : failure.code == 429 ? "Слишком много попыток, подождите минуту"
-                        : failure.code == 404 ? "Сервер не поддерживает роли — обновите chatPuls" : "Ошибка сервера " + failure.code;
+                        : failure.code == 404 ? "Сервер не поддерживает роли — обновите LunaX" : "Ошибка сервера " + failure.code;
             } catch (Exception e) {
                 error = "Не удалось подключиться: " + e.getMessage();
             }
@@ -498,7 +498,7 @@ public final class AdminActivity extends Activity {
         root.addView(header, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout titles = column();
         header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        titles.addView(text("chatPuls Admin", 20, ink(), true));
+        titles.addView(text("LunaX Admin", 20, ink(), true));
         String who = myName().isEmpty() ? roleTitle(myRole()) : "@" + myName() + " · " + roleTitle(myRole());
         this.subtitle = text(who + " · " + this.preferences.getString("server", "").split("#", 2)[0].replaceFirst("^https?://", ""), 12, muted(), false);
         this.subtitle.setSingleLine(true);
