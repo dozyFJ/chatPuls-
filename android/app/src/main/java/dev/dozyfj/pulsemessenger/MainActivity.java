@@ -3287,8 +3287,135 @@ public final class MainActivity extends Activity {
                 Toast.makeText(this, "История недоступна", Toast.LENGTH_SHORT).show();
                 return;
             }
-            showFullscreen(image, "@" + name + " · " + DateUtils.getRelativeTimeSpanString(story.optLong("time"), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS), 5000L);
+            showStoryViewer(image, name, DateUtils.getRelativeTimeSpanString(story.optLong("time"), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(), 5000L);
         }, () -> Toast.makeText(this, "История уже исчезла", Toast.LENGTH_SHORT).show());
+    }
+
+    /**
+     * Просмотр истории другого человека, как в Instagram: полоса времени, сверху аватар, имя, время,
+     * «⋯» (профиль, написать, пожаловаться) и «×»; снизу поле ответа — ответ уходит в личный чат.
+     */
+    private void showStoryViewer(Bitmap image, final String author, String when, long duration) {
+        final android.app.Dialog viewer = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        FrameLayout screen = new FrameLayout(this);
+        screen.setBackgroundColor(Color.BLACK);
+        ImageView picture = new ImageView(this);
+        picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        picture.setImageBitmap(image);
+        screen.addView(picture, new FrameLayout.LayoutParams(-1, -1));
+        // затемнение сверху и снизу, чтобы текст читался на любом фото
+        View topShade = new View(this);
+        topShade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x99000000, 0x00000000}));
+        screen.addView(topShade, new FrameLayout.LayoutParams(-1, dp(130.0f), Gravity.TOP));
+        View bottomShade = new View(this);
+        bottomShade.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0x99000000, 0x00000000}));
+        screen.addView(bottomShade, new FrameLayout.LayoutParams(-1, dp(140.0f), Gravity.BOTTOM));
+        FrameLayout.LayoutParams trackParams = new FrameLayout.LayoutParams(-1, dp(3.0f), Gravity.TOP);
+        trackParams.setMargins(dp(10.0f), dp(14.0f), dp(10.0f), 0);
+        View track = new View(this);
+        track.setBackground(surface(0x55FFFFFF, 2, 0));
+        screen.addView(track, trackParams);
+        final View progress = new View(this);
+        progress.setBackground(surface(Color.WHITE, 2, 0));
+        progress.setPivotX(0.0f);
+        progress.setScaleX(0.0f);
+        screen.addView(progress, trackParams);
+        // шапка: аватар, @имя · время, ⋯, ×
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout.LayoutParams headParams = new FrameLayout.LayoutParams(-1, dp(48.0f), Gravity.TOP);
+        headParams.setMargins(dp(10.0f), dp(24.0f), dp(6.0f), 0);
+        screen.addView(head, headParams);
+        FrameLayout avatar = chatAvatar(author);
+        applyPeerProfile(author, new ImageView(this), avatar);
+        avatar.setOnClickListener(v -> {
+            viewer.dismiss();
+            showUserProfile(author);
+        });
+        LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(34.0f), dp(34.0f));
+        avatarParams.setMarginEnd(dp(10.0f));
+        head.addView(avatar, avatarParams);
+        TextView who = text("@" + author, 14, Color.WHITE, true);
+        who.setSingleLine(true);
+        who.setEllipsize(TextUtils.TruncateAt.END);
+        head.addView(who, new LinearLayout.LayoutParams(-2, -2));
+        TextView time = text("  " + when, 13, 0xCCFFFFFF, false);
+        time.setSingleLine(true);
+        head.addView(time, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        final Runnable[] resume = {null};
+        TextView more = iconOnly(new TextView(this), R.drawable.ic_more, 22, Color.WHITE);
+        more.setContentDescription("Ещё");
+        more.setOnClickListener(v -> {
+            progress.animate().cancel(); // пауза, пока открыто меню
+            actionSheet("@" + author, new String[]{"Открыть профиль", "Написать сообщение", "Пожаловаться"}, (d, which) -> {
+                viewer.dismiss();
+                if (which == 0) {
+                    showUserProfile(author);
+                } else if (which == 1) {
+                    this.peer = author;
+                    this.page = 0;
+                    render();
+                } else {
+                    reportAbuse(author, null, null);
+                }
+            });
+        });
+        head.addView(more, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
+        TextView close = iconOnly(new TextView(this), R.drawable.ic_close, 22, Color.WHITE);
+        close.setContentDescription("Закрыть");
+        close.setOnClickListener(v -> viewer.dismiss());
+        head.addView(close, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
+        // низ: «Ответить…» + отправить
+        LinearLayout reply = new LinearLayout(this);
+        reply.setGravity(Gravity.CENTER_VERTICAL);
+        reply.setPadding(dp(16.0f), 0, dp(6.0f), 0);
+        reply.setBackground(surface(0x33FFFFFF, 26, 0x66FFFFFF));
+        FrameLayout.LayoutParams replyParams = new FrameLayout.LayoutParams(-1, dp(52.0f), Gravity.BOTTOM);
+        replyParams.setMargins(dp(12.0f), 0, dp(12.0f), dp(18.0f));
+        screen.addView(reply, replyParams);
+        final EditText input = new EditText(this);
+        input.setHint("Ответить @" + author + "…");
+        input.setHintTextColor(0xB3FFFFFF);
+        input.setTextColor(Color.WHITE);
+        input.setBackground(null);
+        input.setSingleLine(true);
+        input.setTextSize(15.0f);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2000)});
+        input.setOnFocusChangeListener((v, focused) -> {
+            if (focused) {
+                progress.animate().cancel(); // пока пишешь — история на паузе
+            }
+        });
+        reply.addView(input, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        TextView send = iconOnly(new TextView(this), R.drawable.ic_send, 22, Color.WHITE);
+        send.setContentDescription("Отправить ответ");
+        send.setOnClickListener(v -> {
+            String value = input.getText().toString().trim();
+            if (value.isEmpty()) {
+                return;
+            }
+            if (this.store.isBlocked(owner(), author)) {
+                Toast.makeText(this, "Сначала разблокируйте контакт", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            this.store.queue(owner(), user(), author, "Ответ на историю: " + value, !onlineAccount());
+            sync();
+            Toast.makeText(this, "Ответ отправлен @" + author, Toast.LENGTH_SHORT).show();
+            viewer.dismiss();
+        });
+        reply.addView(send, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
+        picture.setOnClickListener(v -> viewer.dismiss());
+        viewer.setContentView(screen);
+        android.view.Window window = viewer.getWindow();
+        if (window != null) {
+            window.setSoftInputMode(16); // adjustResize — поле ответа поднимается над клавиатурой
+        }
+        viewer.show();
+        progress.animate().scaleX(1.0f).setDuration(duration).setInterpolator(new android.view.animation.LinearInterpolator()).withEndAction(() -> {
+            if (viewer.isShowing() && !input.hasFocus()) {
+                viewer.dismiss();
+            }
+        }).start();
     }
 
     private void showFullscreen(Bitmap image, String caption, long duration) {
