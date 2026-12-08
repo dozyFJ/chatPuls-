@@ -3,20 +3,20 @@
     <style name="PulseDarkTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">@color/pulse_accent_dark</item>
-        <item name="android:statusBarColor">#0F1512</item>
-        <item name="android:navigationBarColor">#0F1512</item>
+        <item name="android:statusBarColor">#101418</item>
+        <item name="android:navigationBarColor">#101418</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:colorBackgroundFloating">#252B28</item>
+        <item name="android:colorBackgroundFloating">#262A2F</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
     <style name="PulseTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">@color/pulse_accent_light</item>
-        <item name="android:statusBarColor">#F5FBF7</item>
-        <item name="android:navigationBarColor">#F5FBF7</item>
+        <item name="android:statusBarColor">#F7F9FF</item>
+        <item name="android:navigationBarColor">#F7F9FF</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:colorBackgroundFloating">#E3EAE5</item>
+        <item name="android:colorBackgroundFloating">#E5E8EE</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>

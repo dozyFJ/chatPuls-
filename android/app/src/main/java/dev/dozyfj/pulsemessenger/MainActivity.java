@@ -187,7 +187,8 @@ public final class MainActivity extends Activity {
     private ImageView settingsButton;
     // Нижний док: 5 разделов. Контакты и архив — в меню-бургере,
     // уведомления и настройки — в шапке.
-    private static final int[] DOCK = {1 /* Чаты */, 3 /* Звонки */, 5 /* Сообщества */, 6 /* Клипы */, 0 /* Профиль */};
+    // «Клипы» скрыты (страница 5 осталась в коде, вернём, когда будет сервер для видео).
+    private static final int[] DOCK = {1 /* Чаты */, 3 /* Звонки */, 5 /* Сообщества */, 0 /* Профиль */};
     private TextView headerMenuButton;
     private LinearLayout headerBar;
     private HorizontalScrollView sideRailScroll;
@@ -334,6 +335,9 @@ public final class MainActivity extends Activity {
                 this.feedSection = PROFILE_FEED;
             }
             this.page = bundle.getInt("page", this.page);
+            if (this.page == 5) {
+                this.page = 0; // клипы скрыты
+            }
             this.sectionArchive = bundle.getBoolean("sectionArchive");
             int i = bundle.getInt("callFilter");
             if (i >= 0 && i < this.callFilterChoices.length) {
@@ -525,7 +529,7 @@ public final class MainActivity extends Activity {
     // ---- Палитра Material 3: сине-пурпурный акцент, сплошные тональные поверхности (без стекла) ----
 
     public int ink() {
-        return this.dark ? 0xFFDEE4DF : 0xFF171D1A;
+        return this.dark ? 0xFFE0E2E8 : 0xFF181C20;
     }
 
     /** primary: сине-пурпурный. */
@@ -534,36 +538,36 @@ public final class MainActivity extends Activity {
     }
 
     private int onAccent() {
-        return this.dark ? 0xFF003825 : 0xFFFFFFFF;
+        return this.dark ? 0xFF003258 : 0xFFFFFFFF;
     }
 
     private int primaryContainer() {
-        return this.dark ? 0xFF005236 : 0xFFA7F3D0;
+        return this.dark ? 0xFF00497D : 0xFFCFE5FF;
     }
 
     private int onPrimaryContainer() {
-        return this.dark ? 0xFFA7F3D0 : 0xFF002114;
+        return this.dark ? 0xFFCFE5FF : 0xFF001D35;
     }
 
     private int secondaryContainer() {
-        return this.dark ? 0xFF2F4A3D : 0xFFCFE9DB;
+        return this.dark ? 0xFF2B4A66 : 0xFFD3E4F8;
     }
 
     /** Фон экрана (surface). */
     private int surfaceColor() {
-        return this.dark ? 0xFF0F1512 : 0xFFF5FBF7;
+        return this.dark ? 0xFF101418 : 0xFFF7F9FF;
     }
 
     private int containerLow() {
-        return this.dark ? 0xFF171D1A : 0xFFEFF5F1;
+        return this.dark ? 0xFF181C20 : 0xFFF1F4FA;
     }
 
     private int container() {
-        return this.dark ? 0xFF1B211E : 0xFFE9EFEB;
+        return this.dark ? 0xFF1C2024 : 0xFFEBEEF4;
     }
 
     private int containerHigh() {
-        return this.dark ? 0xFF252B28 : 0xFFE3EAE5;
+        return this.dark ? 0xFF262A2F : 0xFFE5E8EE;
     }
 
     private GradientDrawable surface(int fill, int radius, int outline) {
@@ -589,7 +593,7 @@ public final class MainActivity extends Activity {
     }
 
     private int muted() {
-        return this.dark ? 0xFFBFC9C2 : 0xFF404943;
+        return this.dark ? 0xFFC1C7CE : 0xFF41474D;
     }
 
     private int headerInk() {
@@ -609,7 +613,7 @@ public final class MainActivity extends Activity {
 
     /** outlineVariant: тонкие разделители и контуры. */
     private int surfaceOutline() {
-        return this.dark ? 0xFF404943 : 0xFFBFC9C2;
+        return this.dark ? 0xFF41474D : 0xFFC1C7CE;
     }
 
     private GradientDrawable card() {
@@ -1203,7 +1207,6 @@ public final class MainActivity extends Activity {
         PopupMenu menu = new PopupMenu(this, anchor);
         addHeaderMenuItem(menu, "Настройки", () -> openPage(2));
         addHeaderMenuItem(menu, "Сообщества", () -> selectAllChatsTab(3));
-        addHeaderMenuItem(menu, "Клипы", () -> openPage(5));
         menu.show();
     }
 
@@ -1464,7 +1467,7 @@ public final class MainActivity extends Activity {
         return pop(view, 0.86f);
     }
 
-    private static final int[] AVATAR_COLORS = {0xFF10B981, 0xFF0EA5E9, 0xFFF59E0B, 0xFFEF4444, 0xFF8B5CF6, 0xFFEC4899, 0xFF14B8A6};
+    private static final int[] AVATAR_COLORS = {0xFF10B981, 0xFF0EA5E9, 0xFFF59E0B, 0xFFEF4444, 0xFF8B5CF6, 0xFFEC4899, 0xFF06B6D4};
 
     private Drawable headerRipple() {
         GradientDrawable mask = new GradientDrawable();
@@ -2017,8 +2020,8 @@ public final class MainActivity extends Activity {
         railScroll.addView(rail, new FrameLayout.LayoutParams(-1, -2));
         this.navigator.addView(railScroll, new LinearLayout.LayoutParams(dp(76.0f), -1));
         for (int i = 0; i < NAV_TITLES.length; i++) {
-            if (i == NAV_CHANNELS) {
-                continue; // каналов нет
+            if (i == NAV_CHANNELS || i == NAV_CLIPS) {
+                continue; // каналов нет, клипы скрыты
             }
             final int server = i;
             boolean selected = server == this.navServer;
@@ -2414,7 +2417,7 @@ public final class MainActivity extends Activity {
     private static final int STORY_PICKER = 45;
     private static final long STORY_LIFETIME = 24L * 60 * 60 * 1000;
     // Кольцо историй в цветах акцента: синий → пурпурный.
-    private static final int[] STORY_RING = {0xFF10B981, 0xFF14B8A6, 0xFF84CC16, 0xFF14B8A6, 0xFF10B981};
+    private static final int[] STORY_RING = {0xFF0EA5E9, 0xFF06B6D4, 0xFF3B82F6, 0xFF06B6D4, 0xFF0EA5E9};
 
     private String storyKey() {
         return "story." + owner() + ".";
@@ -3160,7 +3163,7 @@ public final class MainActivity extends Activity {
         FrameLayout bar = new FrameLayout(this);
         bar.setBackground(surface(secondaryContainer(), 4, 0));
         View fill = new View(this);
-        GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF10B981, 0xFF14B8A6, 0xFF84CC16});
+        GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF0EA5E9, 0xFF06B6D4, 0xFF3B82F6});
         gradient.setCornerRadius(dp(4.0f));
         fill.setBackground(gradient);
         bar.addView(fill, new FrameLayout.LayoutParams(0, -1));
@@ -3385,7 +3388,7 @@ public final class MainActivity extends Activity {
                 cover.addView(picture, new FrameLayout.LayoutParams(-1, -1));
             } else {
                 cover.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, this.dark
-                        ? new int[]{0xFF064E3B, 0xFF134E4A, 0xFF1B211E} : new int[]{0xFFA7F3D0, 0xFFD9F99D, 0xFFCCFBF1}));
+                        ? new int[]{0xFF0C4A6E, 0xFF164E63, 0xFF1C2024} : new int[]{0xFFCFE5FF, 0xFFCFFAFE, 0xFFE0F2FE}));
             }
             card.addView(cover, new LinearLayout.LayoutParams(-1, dp(130.0f)));
             LinearLayout details = new LinearLayout(this);
@@ -3914,8 +3917,8 @@ public final class MainActivity extends Activity {
         LinearLayout card = column();
         if (coverImage != null) {
             card.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, this.dark
-                    ? new int[]{0x660F1512, 0xF00F1512}
-                    : new int[]{0x66F5FBF7, 0xF5F5FBF7}));
+                    ? new int[]{0x66101418, 0xF0101418}
+                    : new int[]{0x66F7F9FF, 0xF5F7F9FF}));
         }
         backdrop.addView(card, new FrameLayout.LayoutParams(-1, -2));
 
@@ -5186,9 +5189,6 @@ public final class MainActivity extends Activity {
 
     private void showAppSettings() {
         LinearLayout card = newCard();
-        Button clips = button("Клипы", false);
-        clips.setOnClickListener(v -> openPage(5));
-        card.addView(clips);
         Switch theme = new Switch(this);
         theme.setText("Тёмная тема");
         theme.setTextColor(ink());
