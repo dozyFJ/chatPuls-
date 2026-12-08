@@ -692,9 +692,10 @@ public final class MainActivity extends Activity {
         column.addView(column2, headerParams);
         LinearLayout headingRow = new LinearLayout(this);
         headingRow.setGravity(Gravity.CENTER_VERTICAL);
-        headingRow.setMinimumHeight(dp(56.0f));
-        int headerInset = dp(getResources().getConfiguration().screenWidthDp >= 360 ? 18.0f : 12.0f);
-        headingRow.setPadding(headerInset, dp(6.0f), headerInset, dp(6.0f));
+        // Узкая шапка как в YouTube: слева значок и название, справа уведомления и поиск.
+        headingRow.setMinimumHeight(dp(48.0f));
+        int headerInset = dp(getResources().getConfiguration().screenWidthDp >= 360 ? 14.0f : 10.0f);
+        headingRow.setPadding(headerInset, dp(2.0f), dp(6.0f), dp(2.0f));
         FrameLayout headerLine = new FrameLayout(this);
         column2.addView(headerLine, new LinearLayout.LayoutParams(-1, -2));
         headerLine.addView(headingRow, new FrameLayout.LayoutParams(-1, -2));
@@ -723,10 +724,8 @@ public final class MainActivity extends Activity {
         this.status.setGravity(Gravity.CENTER);
         heading.addView(this.status);
         this.searchButton = new ImageView(this);
-        GradientDrawable searchBackground = surface(containerHigh(), 24, 0);
-        searchBackground.setShape(GradientDrawable.OVAL);
-        this.searchButton.setBackground(searchBackground);
-        this.searchButton.setPadding(dp(11.0f), dp(11.0f), dp(11.0f), dp(11.0f));
+        this.searchButton.setBackground(headerRipple());
+        this.searchButton.setPadding(dp(10.0f), dp(10.0f), dp(10.0f), dp(10.0f));
         this.searchButton.setImageResource(R.drawable.ic_search);
         this.searchButton.setImageTintList(ColorStateList.valueOf(headerInk()));
         this.searchButton.setContentDescription("Поиск");
@@ -734,21 +733,18 @@ public final class MainActivity extends Activity {
         this.searchButton.setFocusable(true);
         this.searchButton.setOnClickListener(v -> openSearch());
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
-        searchParams.setMarginStart(dp(6.0f));
-        headingRow.addView(this.searchButton, searchParams);
         this.notificationsButton = new ImageView(this);
-        GradientDrawable notificationBackground = surface(containerHigh(), 24, 0);
-        notificationBackground.setShape(1);
-        this.notificationsButton.setBackground(notificationBackground);
-        this.notificationsButton.setPadding(dp(11.0f), dp(11.0f), dp(11.0f), dp(11.0f));
+        this.notificationsButton.setBackground(headerRipple());
+        this.notificationsButton.setPadding(dp(10.0f), dp(10.0f), dp(10.0f), dp(10.0f));
+        this.notificationsButton.setTooltipText("Уведомления");
         this.notificationsButton.setImageResource(R.drawable.ic_notification_bell);
         this.notificationsButton.setImageTintList(ColorStateList.valueOf(headerInk()));
         this.notificationsButton.setContentDescription("Уведомления");
         this.notificationsButton.setFocusable(true);
         this.notificationsButton.setOnClickListener(v -> showDrawer(true, true));
         LinearLayout.LayoutParams notificationParams = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
-        notificationParams.setMarginStart(dp(6.0f));
         headingRow.addView(this.notificationsButton, notificationParams);
+        headingRow.addView(this.searchButton, searchParams);
         this.audioCallButton = text("Звонок", 12, headerInk(), true);
         this.audioCallButton.setGravity(Gravity.CENTER);
         Drawable handset = getDrawable(R.drawable.ic_audio_call).mutate();
@@ -1360,20 +1356,30 @@ public final class MainActivity extends Activity {
         render();
     }
 
+    private Drawable headerRipple() {
+        GradientDrawable mask = new GradientDrawable();
+        mask.setShape(GradientDrawable.OVAL);
+        mask.setColor(0xFFFFFFFF);
+        return new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(withAlpha(headerInk(), 40)), null, mask);
+    }
+
+    private static int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | (alpha << 24);
+    }
+
     private View buildPulseBrand() {
         LinearLayout badge = new LinearLayout(this);
         badge.setGravity(Gravity.CENTER);
-        badge.setPadding(dp(7.0f), 0, dp(7.0f), 0);
-        badge.setBackground(surface(containerHigh(), 17, 0));
+        badge.setContentDescription("chatPuls");
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_pulse_mark);
-        icon.setImageTintList(ColorStateList.valueOf(headerInk()));
+        icon.setImageTintList(ColorStateList.valueOf(accent()));
         icon.setImportantForAccessibility(2);
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(18.0f), dp(18.0f));
-        iconParams.setMarginEnd(dp(5.0f));
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(24.0f), dp(24.0f));
+        iconParams.setMarginEnd(dp(6.0f));
         badge.addView(icon, iconParams);
-        TextView wordmark = text("Pulse", 16, headerInk(), true);
-        wordmark.setLetterSpacing(0.04f);
+        TextView wordmark = text("chatPuls", 19, headerInk(), true);
+        wordmark.setLetterSpacing(-0.01f);
         badge.addView(wordmark);
         return badge;
     }
@@ -5477,9 +5483,10 @@ public final class MainActivity extends Activity {
         if (this.headerTitle == null || this.updates == null) {
             return;
         }
-        // Шапка нужна только внутри чата (назад, имя, звонки) и в поиске; на разделах её нет.
+        // Шапка всегда: на разделах — узкая как в YouTube (значок, chatPuls, уведомления, поиск),
+        // в чате — назад, имя, звонки; в поиске — панель поиска.
         boolean showHeader = this.peer != null || this.searchMode;
-        this.headerBar.setVisibility(showHeader ? View.VISIBLE : View.GONE);
+        this.headerBar.setVisibility(View.VISIBLE);
         if (this.menuFab != null) {
             this.menuFab.setVisibility(View.GONE);
         }
@@ -5488,11 +5495,12 @@ public final class MainActivity extends Activity {
         if (this.content.getPaddingTop() != top) {
             this.content.setPadding(this.content.getPaddingLeft(), top, this.content.getPaddingRight(), this.content.getPaddingBottom());
         }
-        boolean chatHeader = this.peer == null && isMainPage();
+        boolean chatHeader = this.peer == null;
         boolean mainHeader = chatHeader && !this.searchMode;
-        this.headerMenuButton.setVisibility(this.peer == null && !this.searchMode ? View.VISIBLE : View.GONE);
+        this.headerMenuButton.setVisibility(View.GONE);
         this.pulseBrand.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
         this.headerTitle.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
+        this.status.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.notificationsButton.setVisibility(chatHeader ? View.VISIBLE : View.GONE);
         this.searchButton.setVisibility(chatHeader ? View.VISIBLE : View.GONE);
         this.headerBack.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
