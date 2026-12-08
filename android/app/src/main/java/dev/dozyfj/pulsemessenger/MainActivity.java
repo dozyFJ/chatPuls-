@@ -4236,7 +4236,8 @@ public final class MainActivity extends Activity {
         if (this.alphabetRail == null) {
             return;
         }
-        boolean showRail = chatList && this.list.getHeight() > this.scroll.getHeight() - this.content.getPaddingTop() && this.scroll.getHeight() > 0;
+        // Алфавитная полоса отключена: она отъедала 24dp справа и обрезала поиск и вкладки.
+        boolean showRail = false;
         this.alphabetRail.setVisibility(showRail ? View.VISIBLE : View.GONE);
         int rightPadding = dp(showRail ? 40.0f : 16.0f);
         if (this.content.getPaddingRight() != rightPadding) {
