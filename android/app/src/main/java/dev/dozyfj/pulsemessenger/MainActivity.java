@@ -711,7 +711,8 @@ public final class MainActivity extends Activity {
         this.headerMenuButton.setTooltipText("Меню");
         this.headerMenuButton.setOnClickListener(v -> showMainMenu());
         headingRow.addView(this.headerMenuButton, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
-        headingRow.addView(this.pulseBrand, new LinearLayout.LayoutParams(-2, dp(40.0f)));
+        // Лого — строго по центру шапки (поверх ряда кнопок, клики не перехватывает).
+        headerLine.addView(this.pulseBrand, new FrameLayout.LayoutParams(-2, dp(40.0f), Gravity.CENTER));
         this.settingsTabs = buildSettingsTabs(headingRow);
         buildClipsTabs(headingRow);
         LinearLayout heading = column();
