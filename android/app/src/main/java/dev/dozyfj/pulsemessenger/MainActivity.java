@@ -4382,6 +4382,10 @@ public final class MainActivity extends Activity {
         }
         Map<String, ChatStore.Message> latest = this.page == 0 ? this.store.latestMessages(owner(), user()) : Collections.emptyMap();
         Map<String, Integer> unread = this.page == 0 ? this.store.unreadByPeer(owner(), user()) : Collections.emptyMap();
+        if (this.page == 0) {
+            renderChatGrid(names, latest, unread);
+            return;
+        }
         for (final String name : names) {
             LinearLayout linearLayout = new LinearLayout(this);
             linearLayout.setGravity(Gravity.CENTER_VERTICAL);
@@ -4478,6 +4482,83 @@ public final class MainActivity extends Activity {
             f = 8.0f;
         }
         this.alphabetRail.bind(this.list, names);
+    }
+
+    /** Чаты плитками: сетка в 2 колонки, листается вниз. */
+    private void renderChatGrid(List<String> names, Map<String, ChatStore.Message> latest, Map<String, Integer> unread) {
+        LinearLayout row = null;
+        for (int index = 0; index < names.size(); index++) {
+            final String name = names.get(index);
+            if (index % 2 == 0) {
+                row = new LinearLayout(this);
+                row.setBaselineAligned(false);
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+                rowParams.bottomMargin = dp(10.0f);
+                this.list.addView(row, rowParams);
+            }
+            ChatStore.Message preview = latest.get(name);
+            int unreadCount = unread.getOrDefault(name, 0);
+            LinearLayout tile = column();
+            tile.setTag(name);
+            tile.setPadding(dp(14.0f), dp(14.0f), dp(14.0f), dp(12.0f));
+            tile.setMinimumHeight(dp(150.0f));
+            tile.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), card(), null));
+            tile.setFocusable(true);
+            tile.setContentDescription("Чат " + name + (unreadCount > 0 ? ", непрочитанных: " + unreadCount : ""));
+            tile.setOnClickListener(v -> {
+                this.peer = name;
+                this.page = 0;
+                render();
+            });
+            tile.setOnLongClickListener(v -> {
+                chatActions(name);
+                return true;
+            });
+            pop(tile, 0.96f);
+            LinearLayout top = new LinearLayout(this);
+            top.setGravity(Gravity.TOP);
+            top.addView(chatAvatar(name), new LinearLayout.LayoutParams(dp(52.0f), dp(52.0f)));
+            top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1.0f));
+            if (unreadCount > 0) {
+                TextView count = text(unreadCount > 99 ? "99+" : String.valueOf(unreadCount), 11, onAccent(), true);
+                count.setGravity(Gravity.CENTER);
+                count.setPadding(dp(6.0f), 0, dp(6.0f), 0);
+                count.setMinWidth(dp(22.0f));
+                count.setBackground(accentPill(11));
+                top.addView(count, new LinearLayout.LayoutParams(-2, dp(22.0f)));
+            }
+            tile.addView(top, new LinearLayout.LayoutParams(-1, -2));
+            TextView title = text(name, 15, ink(), true);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
+            titleParams.topMargin = dp(10.0f);
+            tile.addView(title, titleParams);
+            TextView excerpt = text(preview != null ? preview.text() : "Нет сообщений", 13, unreadCount > 0 ? ink() : muted(), false);
+            excerpt.setMaxLines(2);
+            excerpt.setEllipsize(TextUtils.TruncateAt.END);
+            tile.addView(excerpt, new LinearLayout.LayoutParams(-1, -2));
+            if (preview != null) {
+                String when = DateUtils.isToday(preview.time())
+                        ? DateFormat.getTimeFormat(this).format(Long.valueOf(preview.time()))
+                        : DateFormat.getDateFormat(this).format(Long.valueOf(preview.time()));
+                TextView time = text(when, 11, muted(), false);
+                LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(-2, -2);
+                timeParams.topMargin = dp(6.0f);
+                tile.addView(time, timeParams);
+            }
+            LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(0, -1, 1.0f);
+            if (index % 2 == 1) {
+                tileParams.setMarginStart(dp(10.0f));
+            }
+            row.addView(tile, tileParams);
+        }
+        if (row != null && names.size() % 2 == 1) {
+            // Пустое место во второй колонке последнего ряда.
+            LinearLayout.LayoutParams spacer = new LinearLayout.LayoutParams(0, 1, 1.0f);
+            spacer.setMarginStart(dp(10.0f));
+            row.addView(new View(this), spacer);
+        }
     }
 
     private void revealChatArchive(String name, boolean onRight) {
