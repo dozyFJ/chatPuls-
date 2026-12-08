@@ -3914,8 +3914,50 @@ public final class MainActivity extends Activity {
         showPosts(list, posts, null);
     }
 
+    /** Тестовый контент в Ленте (Настройки → Приложение). Нужен, чтобы посмотреть, как выглядит лента. */
+    private boolean demoFeed() {
+        return this.preferences.getBoolean("demoFeed", true);
+    }
+
+    private void showDemoFeed() {
+        long now = System.currentTimeMillis();
+        String[][] friends = {
+                {"anya_pulse", "Наконец-то переехали на chatPuls всей компанией Кто ещё не тут — пишите мне.", "12"},
+                {"max_dev", "Собрал свой лаунчер на Material 3, скоро выложу. Тёмная тема — топ.", "47"},
+                {"katya.art", "Новая серия рисунков почти готова. Завтра покажу в историях!", "130"},
+                {"sasha_run", "10 км за 52 минуты. Погода идеальная, мотивация — тоже.", "300"}};
+        JSONArray posts = new JSONArray();
+        for (int i = 0; i < friends.length; i++) {
+            try {
+                posts.put(new JSONObject().put("id", -1 - i).put("author", friends[i][0]).put("text", friends[i][1])
+                        .put("time", now - Long.parseLong(friends[i][2]) * 60_000L).put("audience", "all"));
+            } catch (JSONException ignored) {
+            }
+        }
+        LinearLayout list = column();
+        this.content.addView(list, new LinearLayout.LayoutParams(-1, -2));
+        feedSection(list, "Друзья и подписки · тест", posts);
+        String[][] communities = {
+                {"Геймеры", "1", "max_dev", "Кто сегодня вечером в катку? Собираем пати на 5 человек.", "20"},
+                {"Музыка на вечер", "2", "anya_pulse", "Мой плейлист на эту неделю: лоуфай + немного джаза. Делитесь своими!", "95"},
+                {"Android-разработка", "4", "chatpuls_team", "В chatPuls появились сообщества и сквозное шифрование. Тестим!", "180"}};
+        TextView header = text("Сообщества · тест  ·  " + communities.length, 13, muted(), true);
+        header.setPadding(dp(4.0f), dp(6.0f), 0, dp(6.0f));
+        list.addView(header);
+        for (String[] row : communities) {
+            try {
+                communityPostCard(list, new JSONObject().put("communityName", row[0]).put("category", Integer.parseInt(row[1]))
+                        .put("author", row[2]).put("text", row[3]).put("time", now - Long.parseLong(row[4]) * 60_000L));
+            } catch (JSONException ignored) {
+            }
+        }
+    }
+
     /** Вкладка «Лента»: публикации друзей и подписок + публикации моих сообществ. */
     private void showSocialFeed() {
+        if (demoFeed()) {
+            showDemoFeed();
+        }
         if (!onlineAccount()) {
             return;
         }
@@ -6574,6 +6616,13 @@ public final class MainActivity extends Activity {
             recreate();
 
         });
+        Switch demo = new Switch(this);
+        demo.setText("Тестовый контент в Ленте");
+        demo.setTextColor(ink());
+        demo.setPadding(0, dp(12.0f), 0, dp(12.0f));
+        demo.setChecked(demoFeed());
+        card.addView(demo);
+        demo.setOnCheckedChangeListener((v, checked) -> this.preferences.edit().putBoolean("demoFeed", checked).apply());
         this.updateText = text("", 14, muted(), false);
         this.updateText.setPadding(0, dp(8.0f), 0, dp(8.0f));
         card.addView(this.updateText);
