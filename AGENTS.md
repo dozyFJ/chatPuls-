@@ -4,9 +4,9 @@
 
 ## Что это за проект
 
-> **Название — LunaX** (админка — «LunaX Admin»). Во всех текстах интерфейса пиши LunaX. Технические имена **не меняй**: репозиторий `dozyFJ/chatPuls-`, пакеты `dev.dozyfj.pulsemessenger` / `dev.dozyfj.chatpuls.admin`, файлы APK `PulseMessenger-*.apk` / `chatPuls-Admin-*.apk`, строка `"chatPuls-e2e1"` в `E2E.java` (это соль ключа шифрования — смена сломает расшифровку всех сообщений).
+> **Название — chatPuls** (админка — «chatPuls Admin»). С 0.6.0 по 0.7.2 приложение называлось LunaX — пользователь вернул chatPuls (0.7.3). Во всех текстах интерфейса пиши chatPuls. Технические имена **не меняй**: репозиторий `dozyFJ/chatPuls-`, пакеты `dev.dozyfj.pulsemessenger` / `dev.dozyfj.chatpuls.admin`, файлы APK `PulseMessenger-*.apk` / `chatPuls-Admin-*.apk`, строка `"chatPuls-e2e1"` в `E2E.java` (это соль ключа шифрования — смена сломает расшифровку всех сообщений).
 
-**LunaX** (с 0.6.0; раньше chatPuls, ещё раньше Pulse Messenger) — Android-мессенджер на Java без фреймворков: весь UI строится кодом, XML-разметки нет.
+**chatPuls** (раньше Pulse Messenger; 0.6.0–0.7.2 — LunaX) — Android-мессенджер на Java без фреймворков: весь UI строится кодом, XML-разметки нет.
 
 - `android/app` — приложение **chatPuls**, пакет `dev.dozyfj.pulsemessenger`.
 - `android/admin` — приложение **chatPuls Admin** для модерации, пакет `dev.dozyfj.chatpuls.admin`.
@@ -48,7 +48,7 @@
 - Сообщения: `GET /v1/messages?after=N&removed=M` → `{messages, removed}`, `POST /v1/messages`, `POST /v1/voice` (только телефонный сервер), `/v1/calls` (только телефонный сервер).
 - Жалобы: `POST /v1/reports` (для зашифрованного сообщения клиент присылает `text` — расшифровку от заявителя; сервер сохраняет её с пометкой «[расшифровано заявителем]»).
 - Сквозное шифрование: `POST /v1/keys {key}` (свой публичный ключ EC P-256, X.509 base64), `GET /v1/keys?name=` → `{name, key}` / 404. Сервер хранит **только публичные** ключи. Зашифрованный текст сообщения начинается с `e2e1:`, лимит длины для него 12000 (обычный текст — 2000).
-- Сообщества: `GET /v1/communities[?category=0..5]` → `{mine, joined, recommended}` (объект: `id, name, category, description, owner, members, joined`), `POST /v1/communities {name 3–40, category 0..5, description ≤300}` (имя уникально без учёта регистра, до 20 на владельца), `POST /v1/communities/join {id, join}` (владелец выйти не может — 409). Демо-сообщества: на телефонном сервере создаются при миграции 7, на Node — только с `LUNAX_DEMO=1`. Чата внутри сообществ пока нет.
+- Сообщества: `GET /v1/communities[?category=0..5]` → `{mine, joined, recommended}` (объект: `id, name, category, description, owner, members, joined`), `POST /v1/communities {name 3–40, category 0..5, description ≤300}` (имя уникально без учёта регистра, до 20 на владельца), `POST /v1/communities/join {id, join}` (владелец выйти не может — 409). Демо-сообщества (у старых установок первое может называться «LunaX Чат»): на телефонном сервере создаются при миграции 7, на Node — только с `LUNAX_DEMO=1`. Чата внутри сообществ пока нет.
 - Соцчасть «Пульс дружбы»: `/v1/people`, `/v1/friends`, `/v1/follow`, `/v1/profile`, `/v1/posts`, `/v1/posts/delete`, `/v1/feed`, `/v1/stories`, `/v1/stories/delete`, `/v1/story`.
 - Админка: `/v1/admin/*`, доступ по заголовку `X-Pulse-Admin: <ключ>` (владелец сервера) или по сессии аккаунта с ролью `admin`/`superadmin`.
 

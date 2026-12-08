@@ -44,7 +44,7 @@ final class CallScreen {
         this.screen.setBackgroundColor(BACKGROUND);
         this.screen.setPadding(dp(22), dp(16), dp(22), dp(24));
         this.screen.setFitsSystemWindows(true);
-        this.screen.addView(label("LunaX", 17, 0xFFC9CBCE, true), new LinearLayout.LayoutParams(-1, -2));
+        this.screen.addView(label("chatPuls", 17, 0xFFC9CBCE, true), new LinearLayout.LayoutParams(-1, -2));
         this.screen.addView(new View(activity), new LinearLayout.LayoutParams(1, 0, 0.65f));
         int min = Math.min(dp(430), activity.getResources().getDisplayMetrics().widthPixels - dp(44));
         LinearLayout linearLayout = new LinearLayout(activity);

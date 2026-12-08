@@ -1192,7 +1192,7 @@ public final class MainActivity extends Activity {
         me.addView(avatar, new LinearLayout.LayoutParams(dp(56.0f), dp(56.0f)));
         LinearLayout names = column();
         names.setPadding(dp(14.0f), 0, 0, 0);
-        names.addView(text(user().isEmpty() ? "LunaX" : user(), 17, ink(), true));
+        names.addView(text(user().isEmpty() ? "chatPuls" : user(), 17, ink(), true));
         names.addView(text(onlineAccount() ? "chatId · на сервере" : "chatId · на телефоне", 12, muted(), false));
         me.addView(names, new LinearLayout.LayoutParams(0, -2, 1.0f));
         panel.addView(me);
@@ -1574,9 +1574,9 @@ public final class MainActivity extends Activity {
     private View buildPulseBrand() {
         LinearLayout badge = new LinearLayout(this);
         badge.setGravity(Gravity.CENTER);
-        badge.setContentDescription("LunaX");
+        badge.setContentDescription("chatPuls");
         // Лого — только текст «chatPuls», без значка.
-        TextView wordmark = text("LunaX", 20, headerInk(), true);
+        TextView wordmark = text("chatPuls", 20, headerInk(), true);
         wordmark.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD_ITALIC));
         this.brandText = wordmark;
         wordmark.setLetterSpacing(-0.01f);
@@ -2077,7 +2077,7 @@ public final class MainActivity extends Activity {
     }
 
     private void renderFeedDrawer() {
-        this.drawerTitle.setText(this.notificationDrawer ? "Центр уведомлений" : "LunaX");
+        this.drawerTitle.setText(this.notificationDrawer ? "Центр уведомлений" : "chatPuls");
         this.drawerClose.setContentDescription(this.notificationDrawer ? "Закрыть центр уведомлений" : "Закрыть навигацию");
         this.drawerClose.setText("×");
         // Навигатор — это главная страница, а не выезжающее меню: закрывать его нечем, уйти можно только кнопкой раздела.
@@ -3778,7 +3778,7 @@ public final class MainActivity extends Activity {
             TextView nick = text("@" + name, 20, ink(), true);
             nick.setPadding(0, dp(12.0f), 0, dp(4.0f));
             card.addView(nick);
-            TextView hint = text(onlineAccount() ? "Профиль на сервере пока недоступен: человек ещё не заходил в LunaX на этом сервере или нет связи."
+            TextView hint = text(onlineAccount() ? "Профиль на сервере пока недоступен: человек ещё не заходил в chatPuls на этом сервере или нет связи."
                     : "Полный профиль виден, когда вы вошли на сервер.", 13, muted(), false);
             hint.setGravity(Gravity.CENTER);
             card.addView(hint, new LinearLayout.LayoutParams(-1, -2));
@@ -6543,15 +6543,15 @@ public final class MainActivity extends Activity {
         if (current.isEmpty()) {
             active = "Локальный режим · без сервера";
         } else if (current.equals(cloud)) {
-            active = "LunaX Cloud";
+            active = "chatPuls Cloud";
         } else {
             active = (current.equals(local) || current.equals(this.phoneHost.localUrl()) || current.contains("#sha256=")) ? "Локальный сервер" : "Свой сервер";
         }
         overview.addView(text(active, 15, muted(), false));
         LinearLayout cloudCard = newCard();
-        cloudCard.addView(text("LunaX Cloud", 19, ink(), true));
+        cloudCard.addView(text("chatPuls Cloud", 19, ink(), true));
         cloudCard.addView(text(cloud.isEmpty() ? "Укажите HTTPS-адрес сервера Oracle Cloud." : cloud, 14, muted(), false));
-        Button cloudConnect = button(cloud.isEmpty() ? "Настроить LunaX Cloud" : "Выбрать LunaX Cloud", false);
+        Button cloudConnect = button(cloud.isEmpty() ? "Настроить chatPuls Cloud" : "Выбрать chatPuls Cloud", false);
         cloudCard.addView(cloudConnect, new LinearLayout.LayoutParams(-1, -2));
         cloudConnect.setOnClickListener(v -> {
             if (!cloud.isEmpty()) {
@@ -6562,7 +6562,7 @@ public final class MainActivity extends Activity {
 
         });
         if (!cloud.isEmpty()) {
-            Button edit = button("Изменить адрес LunaX Cloud", false);
+            Button edit = button("Изменить адрес chatPuls Cloud", false);
             cloudCard.addView(edit, new LinearLayout.LayoutParams(-1, -2));
             edit.setOnClickListener(v -> editServerAddress(true));
         }
@@ -6594,7 +6594,7 @@ public final class MainActivity extends Activity {
         LinearLayout form = column();
         form.setPadding(dp(20.0f), dp(8.0f), dp(20.0f), 0);
         form.addView(input);
-        final Sheet dialog = new SheetBuilder().setTitle(cloud ? "LunaX Cloud" : "Локальный сервер").setView(form).setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).setPositiveButton("Подключиться", (DialogInterface.OnClickListener) null).create();
+        final Sheet dialog = new SheetBuilder().setTitle(cloud ? "chatPuls Cloud" : "Локальный сервер").setView(form).setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).setPositiveButton("Подключиться", (DialogInterface.OnClickListener) null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(-1).setOnClickListener(v -> {
             try {
                 String address = PulseApi.normalizeUrl(input.getText().toString());
@@ -6605,7 +6605,7 @@ public final class MainActivity extends Activity {
                 dialog.dismiss();
                 selectServer(address);
             } catch (Exception e) {
-                input.setError(cloud ? "Укажите HTTPS-адрес LunaX Cloud" : "Укажите полную ссылку подключения");
+                input.setError(cloud ? "Укажите HTTPS-адрес chatPuls Cloud" : "Укажите полную ссылку подключения");
             }
 
         }));
@@ -6726,21 +6726,21 @@ public final class MainActivity extends Activity {
         List<String> addresses = this.phoneHost.lanUrls();
         String address = addresses.isEmpty() ? this.phoneHost.localUrl() : addresses.get(0);
         final String key = PhoneServerStore.adminToken(this);
-        final String share = "LunaX Admin\n" + address + "\n" + key;
-        TextView details = text("Откройте LunaX Admin на телефоне модератора и вставьте эти данные. С ключом можно банить пользователей и удалять сообщения, поэтому не отправляйте его посторонним.\n\n"
+        final String share = "chatPuls Admin\n" + address + "\n" + key;
+        TextView details = text("Откройте chatPuls Admin на телефоне модератора и вставьте эти данные. С ключом можно банить пользователей и удалять сообщения, поэтому не отправляйте его посторонним.\n\n"
                 + (address.isEmpty() ? "Запустите сервер, чтобы появился адрес." : address) + "\n\n" + key, 13, ink(), false);
         details.setTextIsSelectable(true);
         details.setPadding(dp(22.0f), dp(8.0f), dp(22.0f), 0);
         showDialog(new SheetBuilder().setTitle("Ключ администратора").setView(details)
                 .setPositiveButton("Поделиться", (dialog, which) -> {
                     try {
-                        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, share), "Ключ LunaX Admin"));
+                        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, share), "Ключ chatPuls Admin"));
                     } catch (ActivityNotFoundException e) {
                         Toast.makeText(this, "Скопируйте ключ из окна", Toast.LENGTH_LONG).show();
                     }
                 })
                 .setNeutralButton("Новый ключ", (dialog, which) -> showDialog(new SheetBuilder().setTitle("Сменить ключ?")
-                        .setMessage("Старый ключ перестанет работать во всех копиях LunaX Admin.")
+                        .setMessage("Старый ключ перестанет работать во всех копиях chatPuls Admin.")
                         .setNegativeButton("Отмена", null)
                         .setPositiveButton("Сменить", (d, w) -> {
                             PhoneServerStore.rotateAdminToken(this);
@@ -6751,7 +6751,7 @@ public final class MainActivity extends Activity {
 
     private void shareHost(String address) {
         try {
-            startActivity(Intent.createChooser(new Intent("android.intent.action.SEND").setType("text/plain").putExtra("android.intent.extra.TEXT", address), "Подключение к LunaX"));
+            startActivity(Intent.createChooser(new Intent("android.intent.action.SEND").setType("text/plain").putExtra("android.intent.extra.TEXT", address), "Подключение к chatPuls"));
         } catch (ActivityNotFoundException e) {
             Toast.makeText(this, "Скопируйте адрес сервера из настроек", Toast.LENGTH_LONG).show();
         }
@@ -6766,7 +6766,7 @@ public final class MainActivity extends Activity {
         boolean running = phase == PhoneHost.Phase.RUNNING;
         if (running) {
             List<String> addresses = this.phoneHost.lanUrls();
-            description = "Сервер включён · HTTPS · порт 8443\n" + (addresses.isEmpty() ? "Подключите Wi-Fi для других телефонов." : String.join("\n\n", addresses)) + "\n\nНа другом телефоне вставьте полную ссылку в настройки LunaX. Для интернета нужен отдельный HTTPS-туннель. Сервер расходует заряд; Android может остановить его.";
+            description = "Сервер включён · HTTPS · порт 8443\n" + (addresses.isEmpty() ? "Подключите Wi-Fi для других телефонов." : String.join("\n\n", addresses)) + "\n\nНа другом телефоне вставьте полную ссылку в настройки chatPuls. Для интернета нужен отдельный HTTPS-туннель. Сервер расходует заряд; Android может остановить его.";
         } else if (phase == PhoneHost.Phase.STARTING) {
             description = "Запускаем сервер…";
         } else if (phase == PhoneHost.Phase.STOPPING) {
@@ -7149,7 +7149,7 @@ public final class MainActivity extends Activity {
                 case 401:
                     return register ? "Сервер отклонил регистрацию" : "Неверный chatId или пароль";
                 case 404:
-                    return "По этому адресу не найден API LunaX";
+                    return "По этому адресу не найден API chatPuls";
                 case 409:
                     return register ? "Этот chatId уже занят. Войдите или выберите другой" : "Конфликт при входе";
                 case 403:
@@ -7167,7 +7167,7 @@ public final class MainActivity extends Activity {
             return "Сервер не ответил вовремя";
         }
         if ((error instanceof JSONException) || (error instanceof IllegalStateException)) {
-            return "Некорректный ответ API LunaX";
+            return "Некорректный ответ API chatPuls";
         }
         return "Нет соединения. Проверьте адрес, порт и сеть";
     }

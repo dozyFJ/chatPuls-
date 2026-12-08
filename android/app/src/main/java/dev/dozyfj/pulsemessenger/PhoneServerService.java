@@ -35,7 +35,7 @@ public final class PhoneServerService extends Service {
         notifications.createNotificationChannel(new NotificationChannel("phone-server", "Сервер на телефоне", 2));
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, (Class<?>) MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, (Class<?>) PhoneServerService.class).setAction(STOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification notification = new Notification.Builder(this, "phone-server").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("Сервер LunaX включён").setContentText("Открыть LunaX или остановить сервер").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder((Icon) null, "Остановить", stop).build()).build();
+        Notification notification = new Notification.Builder(this, "phone-server").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("Сервер chatPuls включён").setContentText("Открыть chatPuls или остановить сервер").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder((Icon) null, "Остановить", stop).build()).build();
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(73, notification, 16);
