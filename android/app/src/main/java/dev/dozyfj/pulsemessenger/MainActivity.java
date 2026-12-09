@@ -600,48 +600,98 @@ public final class MainActivity extends Activity {
         return Math.round(getResources().getDisplayMetrics().density * value);
     }
 
-    // ---- Палитра Material 3: сине-пурпурный акцент, сплошные тональные поверхности (без стекла) ----
+    // ---- Темы: палитры Material 3 (светлая и тёмная у каждой). «Океан» — основная, как раньше. ----
+    // Порядок цветов: accent, onAccent, accentPill, primaryContainer, onPrimaryContainer, secondaryContainer,
+    // surface, containerLow, container, containerHigh, outline, ink, muted.
+    private static final class Palette {
+        final String key;
+        final String name;
+        final boolean main;
+        final int[] light;
+        final int[] dark;
 
-    public int ink() {
-        return this.dark ? 0xFFE0E2E8 : 0xFF181C20;
+        Palette(String key, String name, boolean main, int[] light, int[] dark) {
+            this.key = key;
+            this.name = name;
+            this.main = main;
+            this.light = light;
+            this.dark = dark;
+        }
     }
 
-    /** primary: сине-пурпурный. */
+    private static final Palette[] PALETTES = {
+            new Palette("ocean", "Океан", true,
+                    new int[]{0xFF2E6DA8, 0xFF0B3556, 0xFFC4DFFA, 0xFFCFE5FF, 0xFF001D35, 0xFFD3E4F8, 0xFFF7F9FF, 0xFFF1F4FA, 0xFFEBEEF4, 0xFFE5E8EE, 0xFFC1C7CE, 0xFF181C20, 0xFF41474D},
+                    new int[]{0xFF9CCAFF, 0xFF003258, 0xFFA9D1FF, 0xFF00497D, 0xFFCFE5FF, 0xFF2B4A66, 0xFF101418, 0xFF181C20, 0xFF1C2024, 0xFF262A2F, 0xFF41474D, 0xFFE0E2E8, 0xFFC1C7CE}),
+            new Palette("lime", "Салатовый", false,
+                    new int[]{0xFF4C6A00, 0xFF1B2B00, 0xFFCBEF8F, 0xFFCDF28C, 0xFF141F00, 0xFFDCE7C8, 0xFFF9FAEF, 0xFFF3F5E8, 0xFFEDEFE3, 0xFFE7E9DD, 0xFFC5C8B9, 0xFF1A1C16, 0xFF45483C},
+                    new int[]{0xFFB1D46F, 0xFF1D3300, 0xFFB9E07E, 0xFF374F00, 0xFFCDF28C, 0xFF3F4A31, 0xFF12140E, 0xFF1A1C16, 0xFF1E201A, 0xFF282B23, 0xFF45483C, 0xFFE3E3D8, 0xFFC5C8B9}),
+            new Palette("lavender", "Лаванда", false,
+                    new int[]{0xFF6750A4, 0xFF2A1B57, 0xFFDCD0FB, 0xFFE9DDFF, 0xFF22005D, 0xFFE8DEF8, 0xFFFDF7FF, 0xFFF7F2FA, 0xFFF1ECF4, 0xFFEBE6EE, 0xFFCAC4D0, 0xFF1D1B20, 0xFF49454F},
+                    new int[]{0xFFCFBCFF, 0xFF381E72, 0xFFD5C6FF, 0xFF4F378A, 0xFFE9DDFF, 0xFF4A4458, 0xFF141218, 0xFF1D1B20, 0xFF211F26, 0xFF2B2930, 0xFF49454F, 0xFFE6E0E9, 0xFFCAC4D0}),
+            new Palette("sakura", "Сакура", false,
+                    new int[]{0xFF984061, 0xFF3E0021, 0xFFFFD0DE, 0xFFFFD9E2, 0xFF3E001D, 0xFFF9DCE3, 0xFFFFF8F8, 0xFFFAF1F3, 0xFFF4EBED, 0xFFEEE5E8, 0xFFD5C2C6, 0xFF22191C, 0xFF514347},
+                    new int[]{0xFFFFB0C8, 0xFF5E1133, 0xFFFFBED1, 0xFF7B2949, 0xFFFFD9E2, 0xFF5A3F47, 0xFF191113, 0xFF22191C, 0xFF261D20, 0xFF31282A, 0xFF514347, 0xFFEFDFE1, 0xFFD5C2C6}),
+            new Palette("amber", "Янтарь", false,
+                    new int[]{0xFF8B5000, 0xFF2D1600, 0xFFFFD9AE, 0xFFFFDCBE, 0xFF2C1600, 0xFFF4DFCB, 0xFFFFF8F4, 0xFFFAF2EC, 0xFFF4ECE6, 0xFFEEE6E0, 0xFFD5C3B5, 0xFF201B16, 0xFF51453A},
+                    new int[]{0xFFFFB870, 0xFF4A2800, 0xFFFFC48A, 0xFF693C00, 0xFFFFDCBE, 0xFF56442F, 0xFF18120D, 0xFF201B16, 0xFF241F1A, 0xFF2F2924, 0xFF51453A, 0xFFECE0D8, 0xFFD5C3B5}),
+    };
+
+    private Palette palette() {
+        String key = this.preferences == null ? "ocean" : this.preferences.getString("palette", "ocean");
+        for (Palette p : PALETTES) {
+            if (p.key.equals(key)) {
+                return p;
+            }
+        }
+        return PALETTES[0];
+    }
+
+    private int tone(int index) {
+        Palette p = palette();
+        return (this.dark ? p.dark : p.light)[index];
+    }
+
+    public int ink() {
+        return tone(11);
+    }
+
+    /** primary — акцент выбранной темы. */
     private int accent() {
-        return getColor(this.dark ? R.color.pulse_accent_dark : R.color.pulse_accent_light);
+        return tone(0);
     }
 
     private int onAccent() {
-        return this.dark ? 0xFF003258 : 0xFF0B3556; // пастель: тёмный текст на светлой заливке
+        return tone(1); // пастель: тёмный текст на светлой заливке
     }
 
     private int primaryContainer() {
-        return this.dark ? 0xFF00497D : 0xFFCFE5FF;
+        return tone(3);
     }
 
     private int onPrimaryContainer() {
-        return this.dark ? 0xFFCFE5FF : 0xFF001D35;
+        return tone(4);
     }
 
     private int secondaryContainer() {
-        return this.dark ? 0xFF2B4A66 : 0xFFD3E4F8;
+        return tone(5);
     }
 
     /** Фон экрана (surface). */
     private int surfaceColor() {
-        return this.dark ? 0xFF101418 : 0xFFF7F9FF;
+        return tone(6);
     }
 
     private int containerLow() {
-        return this.dark ? 0xFF181C20 : 0xFFF1F4FA;
+        return tone(7);
     }
 
     private int container() {
-        return this.dark ? 0xFF1C2024 : 0xFFEBEEF4;
+        return tone(8);
     }
 
     private int containerHigh() {
-        return this.dark ? 0xFF262A2F : 0xFFE5E8EE;
+        return tone(9);
     }
 
     private GradientDrawable surface(int fill, int radius, int outline) {
@@ -656,7 +706,7 @@ public final class MainActivity extends Activity {
 
     /** Заливка акцентом в пастельном варианте (кнопки, выбранные вкладки, док, FAB). */
     private GradientDrawable accentPill(int radius) {
-        return surface(this.dark ? 0xFFA9D1FF : 0xFFC4DFFA, radius, 0);
+        return surface(tone(2), radius, 0);
     }
 
     private GradientDrawable headerAccentPill() {
@@ -668,7 +718,7 @@ public final class MainActivity extends Activity {
     }
 
     private int muted() {
-        return this.dark ? 0xFFC1C7CE : 0xFF41474D;
+        return tone(12);
     }
 
     private int headerInk() {
@@ -688,7 +738,7 @@ public final class MainActivity extends Activity {
 
     /** outlineVariant: тонкие разделители и контуры. */
     private int surfaceOutline() {
-        return this.dark ? 0xFF41474D : 0xFFC1C7CE;
+        return tone(10);
     }
 
     private GradientDrawable card() {
@@ -8579,6 +8629,87 @@ public final class MainActivity extends Activity {
         this.content.addView(header);
     }
 
+    /** Менеджер тем: режим (светлая/тёмная) и палитра — «Основная» и «Другие палитры». */
+    private void showThemeManager() {
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(1);
+        LinearLayout panel = column();
+        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
+        panel.addView(text("Темы", 22, ink(), true));
+        // Режим: две пилюли.
+        LinearLayout modes = new LinearLayout(this);
+        modes.setPadding(0, dp(12.0f), 0, dp(4.0f));
+        String[] labels = {"Светлая", "Тёмная"};
+        for (int i = 0; i < 2; i++) {
+            final boolean wantDark = i == 1;
+            boolean on = this.dark == wantDark;
+            TextView mode = text(labels[i], 15, on ? onAccent() : ink(), true);
+            mode.setGravity(Gravity.CENTER);
+            mode.setBackground(on ? accentPill(20) : surface(container(), 20, surfaceOutline()));
+            pop(mode, 0.94f);
+            mode.setOnClickListener(v -> {
+                if (this.dark != wantDark) {
+                    sheet.dismiss();
+                    this.preferences.edit().putBoolean("dark", wantDark).apply();
+                    recreate();
+                }
+            });
+            LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(0, dp(42.0f), 1.0f);
+            if (i == 0) {
+                modeParams.setMarginEnd(dp(8.0f));
+            }
+            modes.addView(mode, modeParams);
+        }
+        panel.addView(modes);
+        for (int section = 0; section < 2; section++) {
+            TextView header = text(section == 0 ? "Основная" : "Другие палитры", 13, muted(), true);
+            header.setPadding(dp(2.0f), dp(14.0f), 0, dp(6.0f));
+            panel.addView(header);
+            for (final Palette p : PALETTES) {
+                if (p.main != (section == 0)) {
+                    continue;
+                }
+                boolean on = p == palette();
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(14.0f), dp(10.0f), dp(14.0f), dp(10.0f));
+                int[] tones = this.dark ? p.dark : p.light;
+                row.setBackground(surface(tones[8], 16, on ? tones[0] : 0));
+                // Превью палитры: акцент, заливка, контейнер, фон.
+                int[] swatches = {tones[0], tones[2], tones[5], tones[6]};
+                for (int swatch : swatches) {
+                    View dot = new View(this);
+                    GradientDrawable circle = new GradientDrawable();
+                    circle.setShape(GradientDrawable.OVAL);
+                    circle.setColor(swatch);
+                    circle.setStroke(dp(1.0f), tones[10]);
+                    dot.setBackground(circle);
+                    LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(22.0f), dp(22.0f));
+                    dotParams.setMarginEnd(dp(-4.0f));
+                    row.addView(dot, dotParams);
+                }
+                TextView name = text(p.name, 16, tones[11], true);
+                name.setPadding(dp(16.0f), 0, 0, 0);
+                row.addView(name, new LinearLayout.LayoutParams(0, -2, 1.0f));
+                if (on) {
+                    row.addView(text("выбрана", 12, tones[0], true));
+                }
+                pop(row, 0.97f);
+                row.setOnClickListener(v -> {
+                    if (p != palette()) {
+                        sheet.dismiss();
+                        this.preferences.edit().putString("palette", p.key).apply();
+                        recreate();
+                    }
+                });
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+                rowParams.bottomMargin = dp(8.0f);
+                panel.addView(row, rowParams);
+            }
+        }
+        showSheet(sheet, panel);
+    }
+
     private void showAppSettings() {
         LinearLayout card = newCard();
         Switch theme = new Switch(this);
@@ -8592,6 +8723,11 @@ public final class MainActivity extends Activity {
             recreate();
 
         });
+        Button themes = button("Темы · " + palette().name, false);
+        themes.setOnClickListener(v -> showThemeManager());
+        LinearLayout.LayoutParams themesParams = new LinearLayout.LayoutParams(-1, -2);
+        themesParams.bottomMargin = dp(8.0f);
+        card.addView(themes, themesParams);
         Switch demo = new Switch(this);
         demo.setText("Тестовый контент в Ленте");
         demo.setTextColor(ink());
