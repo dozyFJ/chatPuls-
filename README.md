@@ -15,6 +15,14 @@ npm test
 PORT=3000 PULSE_DATA=/путь/к/закрытой/папке/data.json npm start
 ```
 
+**Быстрая установка на VPS** (Ubuntu 22.04/24.04 или Debian 12, под root):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dozyFJ/chatPuls-/main/deploy/install.sh | bash
+```
+
+Скрипт ставит Node.js, Caddy (HTTPS от Let's Encrypt), службу `chatpuls`, файрвол и подкачку, а в конце печатает адрес сервера и ключ для chatPuls Admin. Без своего домена адрес будет вида `https://78-27-240-152.sslip.io`; свой домен — аргументом: `... | bash -s -- chat.example.com`. Повторный запуск обновляет сервер, данные (`/var/lib/chatpuls`) и ключ (`/etc/chatpuls/env`) сохраняются.
+
 Это отдельный интернет-сервер на Node.js. Он слушает только `127.0.0.1`. Для доступа с телефонов настройте домен и HTTPS-прокси, который передаёт запросы на `127.0.0.1:3000`. Например, для Caddy, заменив `pulse.example.com` своим доменом:
 
 ```caddyfile

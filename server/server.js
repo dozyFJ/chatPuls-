@@ -80,6 +80,16 @@ export async function createServer({ file, adminToken }) {
     return job;
   }
   const attempts = new Map();
+  // За HTTPS-прокси (Caddy из deploy/install.sh) все запросы приходят с 127.0.0.1. С PULSE_TRUST_PROXY=1
+  // берём адрес клиента из последней записи X-Forwarded-For — её дописывает сам прокси, подделать нельзя.
+  const trustProxy = process.env.PULSE_TRUST_PROXY === '1';
+  function clientIp(req) {
+    const direct = req.socket.remoteAddress || 'unknown';
+    if (!trustProxy || (direct !== '127.0.0.1' && direct !== '::1' && direct !== '::ffff:127.0.0.1')) return direct;
+    const header = req.headers['x-forwarded-for'];
+    const last = typeof header === 'string' ? header.split(',').pop().trim() : '';
+    return last && last.length <= 64 ? last : direct;
+  }
   function allowed(ip) {
     const now = Date.now();
     const entry = attempts.get(ip);
@@ -484,7 +494,7 @@ export async function createServer({ file, adminToken }) {
   async function admin(req, res, url) {
     const who = actor(req);
     if (!who) {
-      if (!allowed('admin:' + (req.socket.remoteAddress || 'unknown'))) return reply(res, 429, { error: 'too many attempts' });
+      if (!allowed('admin:' + clientIp(req))) return reply(res, 429, { error: 'too many attempts' });
       return reply(res, 401, { error: 'admin access required' });
     }
     const now = Date.now();
@@ -585,7 +595,7 @@ export async function createServer({ file, adminToken }) {
       if (req.method === 'GET' && url.pathname === '/health') return reply(res, 200, { ok: true });
       if (url.pathname.startsWith('/v1/admin/')) return await admin(req, res, url);
       if (req.method === 'POST' && ['/v1/register', '/v1/login'].includes(url.pathname)) {
-        if (!allowed(req.socket.remoteAddress || 'unknown')) return reply(res, 429, { error: 'too many attempts' });
+        if (!allowed(clientIp(req))) return reply(res, 429, { error: 'too many attempts' });
         let input;
         try { input = await body(req); } catch { return reply(res, 400, { error: 'invalid request' }); }
         if (!input || typeof input !== 'object' || Array.isArray(input)) return reply(res, 400, { error: 'invalid request' });

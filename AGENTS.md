@@ -10,7 +10,7 @@
 
 - `android/app` — приложение **chatPuls**, пакет `dev.dozyfj.pulsemessenger`.
 - `android/admin` — приложение **chatPuls Admin** для модерации, пакет `dev.dozyfj.chatpuls.admin`.
-- `server/` — Node.js-сервер (Node 20+, без зависимостей, данные в JSON-файле).
+- `server/` — Node.js-сервер (Node 20+, без зависимостей, данные в JSON-файле). Установка на VPS — `deploy/install.sh` (Caddy + systemd, адрес `<ip>.sslip.io` без домена). За прокси `PULSE_TRUST_PROXY=1` — лимит попыток входа считается по IP из последней записи `X-Forwarded-For`.
 - Второй сервер встроен в само приложение: «сервер на телефоне» (`PhoneServer`, `PhoneServerStore`, SQLite `pulse-host.db`, HTTPS на порту 8443 с самоподписанным сертификатом и пиннингом по `#sha256=…`).
 
 Интерфейс и тексты — **на русском**. Пользователь пишет коротко и с опечатками: уточняй, если смысл неясен.
