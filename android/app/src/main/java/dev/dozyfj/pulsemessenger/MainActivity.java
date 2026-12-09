@@ -487,6 +487,11 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (!this.feedOpen && this.peer == null && this.page == 4 && this.openedCommunity != null) {
+            this.openedCommunity = null;
+            render();
+            return;
+        }
         if (!this.feedOpen && this.peer == null && (this.openProfile != null || this.friendsOpen)) {
             this.openProfile = null;
             this.friendsOpen = false;
@@ -1309,6 +1314,9 @@ public final class MainActivity extends Activity {
             this.friendsOpen = false;
             this.openFolder = null;
         }
+        if (this.page != 4 || this.peer != null) {
+            this.openedCommunity = null;
+        }
         if (this.openProfile == null && this.peer == null) {
             this.profileReturnPeer = null;
         }
@@ -1584,7 +1592,7 @@ public final class MainActivity extends Activity {
 
     /** Порядковый номер «страницы» для направления анимации: раздел дока × 100 + вкладка внутри. -1 — не вкладка (чат, чужой профиль, папка). */
     private int tabPosition() {
-        if (this.peer != null || this.openProfile != null || this.friendsOpen || this.openFolder != null || this.searchMode) {
+        if (this.peer != null || this.openProfile != null || this.friendsOpen || this.openFolder != null || this.openedCommunity != null || this.searchMode) {
             return -1;
         }
         int current = currentNavServer();
@@ -1612,7 +1620,7 @@ public final class MainActivity extends Activity {
 
     private String renderKey() {
         return this.page + "|" + this.peer + "|" + this.allChatsTab + "|" + this.feedSection + "|" + this.settingsTab + "|"
-                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.clipRecommendations + "|" + this.communityCategory + "|" + this.openFolder;
+                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.clipRecommendations + "|" + this.communityCategory + "|" + this.openFolder + "|" + (this.openedCommunity == null ? "" : this.openedCommunity.optLong("id"));
     }
 
     /** Векторная иконка по центру кнопки вместо символа из шрифта. */
@@ -1820,7 +1828,7 @@ public final class MainActivity extends Activity {
                 return;
             }
         }
-        if (current == NAV_COMMUNITIES && this.page == 4) {
+        if (current == NAV_COMMUNITIES && this.page == 4 && this.openedCommunity == null) {
             int next = this.communityCategory + direction;
             if (next >= -1 && next < COMMUNITY_CATEGORIES.length) {
                 selectCommunityCategory(next);
@@ -5508,6 +5516,10 @@ public final class MainActivity extends Activity {
     private int communityCategory = -1; // -1 — все
 
     private void showCommunities() {
+        if (this.openedCommunity != null) {
+            showCommunityPage(this.openedCommunity);
+            return;
+        }
         // Данных о сообществах пока нет (нет API) — список пуст. Когда появится, во «Всех»
         // выводим разделы communitySection(...) по каждой категории, в категории — только её.
         // Вёрстка как в «Чатах»: плашка поиска, под ней вкладки категорий, ниже список.
@@ -5619,58 +5631,109 @@ public final class MainActivity extends Activity {
     }
 
     /** Карточка сообщества нижним листом: описание, участники, Вступить / Выйти. */
+    private JSONObject openedCommunity; // открытая страница сообщества (раздел «Сообщества»), null — список
+
+    /** Открыть страницу сообщества — отдельной страницей, не нижним листом. */
     private void openCommunity(final JSONObject community) {
-        final Dialog sheet = new Dialog(this);
-        sheet.requestWindowFeature(1);
-        LinearLayout panel = column();
-        panel.setGravity(Gravity.CENTER_HORIZONTAL);
-        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
-        panel.addView(communityBadge(community), new LinearLayout.LayoutParams(dp(72.0f), dp(72.0f)));
-        TextView name = text(community.optString("name"), 20, ink(), true);
+        this.openedCommunity = community;
+        render();
+    }
+
+    /** Страница сообщества: баннер, кнопки «Вступить/Выйти» и «Написать», ниже — записи сообщества. */
+    private void showCommunityPage(final JSONObject community) {
+        TextView back = text("Сообщества", 15, accent(), true);
+        Drawable backIcon = getDrawable(R.drawable.ic_back).mutate();
+        backIcon.setTint(accent());
+        backIcon.setBounds(0, 0, dp(18.0f), dp(18.0f));
+        back.setCompoundDrawablesRelative(backIcon, null, null, null);
+        back.setCompoundDrawablePadding(dp(4.0f));
+        back.setPadding(dp(4.0f), dp(4.0f), dp(8.0f), dp(8.0f));
+        back.setOnClickListener(v -> {
+            this.openedCommunity = null;
+            render();
+        });
+        this.content.addView(back);
+        LinearLayout banner = newCard(this.content);
+        banner.setGravity(Gravity.CENTER_HORIZONTAL);
+        banner.addView(communityBadge(community), new LinearLayout.LayoutParams(dp(84.0f), dp(84.0f)));
+        TextView name = text(community.optString("name"), 22, ink(), true);
+        name.setGravity(Gravity.CENTER);
         name.setPadding(0, dp(10.0f), 0, dp(2.0f));
-        panel.addView(name);
+        banner.addView(name);
         int members = community.optInt("members");
-        panel.addView(text(categoryName(community.optInt("category")) + " · " + members + " " + plural(members, "участник", "участника", "участников"), 13, muted(), false));
+        banner.addView(text(categoryName(community.optInt("category")) + " · " + members + " " + plural(members, "участник", "участника", "участников"), 13, muted(), false));
         String description = community.optString("description");
         if (!description.isEmpty()) {
             TextView about = text(description, 15, ink(), false);
             about.setGravity(Gravity.CENTER);
-            about.setPadding(0, dp(12.0f), 0, 0);
-            panel.addView(about, new LinearLayout.LayoutParams(-1, -2));
+            about.setPadding(0, dp(10.0f), 0, 0);
+            banner.addView(about, new LinearLayout.LayoutParams(-1, -2));
         }
         final boolean owner = community.optString("owner").equals(user());
-        final boolean joined = community.optBoolean("joined");
+        final boolean joined = owner || community.optBoolean("joined");
+        LinearLayout actions = new LinearLayout(this);
+        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, -2);
+        actionsParams.topMargin = dp(14.0f);
+        banner.addView(actions, actionsParams);
         if (!owner) {
-            Button action = button(joined ? "Выйти из сообщества" : "Вступить", !joined);
+            Button action = button(joined ? "Выйти" : "Вступить", !joined);
             action.setOnClickListener(v -> {
+                action.setEnabled(false);
                 try {
                     serverCall("/v1/communities/join", new JSONObject().put("id", community.optLong("id")).put("join", !joined), result -> {
-                        sheet.dismiss();
                         Toast.makeText(this, joined ? "Вы вышли из сообщества" : "Вы вступили в «" + community.optString("name") + "»", Toast.LENGTH_SHORT).show();
+                        if (result.has("id")) {
+                            this.openedCommunity = result;
+                        } else {
+                            try {
+                                community.put("joined", !joined);
+                            } catch (JSONException ignored) {
+                            }
+                        }
                         render();
-                    }, null);
+                    }, () -> action.setEnabled(true));
                 } catch (JSONException ignored) {
                 }
             });
-            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, -2);
-            actionParams.topMargin = dp(16.0f);
-            panel.addView(action, actionParams);
-        } else {
+            actions.addView(action, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        }
+        if (joined) {
+            Button write = button("Написать", true);
+            write.setOnClickListener(v -> writeToCommunity(community));
+            LinearLayout.LayoutParams writeParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
+            if (!owner) {
+                writeParams.setMarginStart(dp(10.0f));
+            }
+            actions.addView(write, writeParams);
+        }
+        if (owner) {
             TextView mine = text("Вы владелец сообщества", 13, accent(), true);
-            mine.setPadding(0, dp(14.0f), 0, 0);
-            panel.addView(mine);
+            mine.setPadding(0, dp(10.0f), 0, 0);
+            banner.addView(mine);
         }
-        if (owner || joined) {
-            Button write = button("Написать в сообщество", true);
-            write.setOnClickListener(v -> {
-                sheet.dismiss();
-                writeToCommunity(community);
-            });
-            LinearLayout.LayoutParams writeParams = new LinearLayout.LayoutParams(-1, -2);
-            writeParams.topMargin = dp(10.0f);
-            panel.addView(write, writeParams);
+        TextView header = text("Записи", 13, muted(), true);
+        header.setPadding(dp(4.0f), dp(14.0f), 0, dp(6.0f));
+        this.content.addView(header);
+        final LinearLayout posts = column();
+        this.content.addView(posts, new LinearLayout.LayoutParams(-1, -2));
+        if (!joined) {
+            emptyState(posts, R.drawable.ic_community_rail, "Записи видят только участники. Вступите, чтобы читать и писать.", null, null);
+            return;
         }
-        showSheet(sheet, panel);
+        serverCall("/v1/communities/feed?id=" + community.optLong("id"), null, result -> {
+            JSONArray items = result.optJSONArray("posts");
+            if (items == null || items.length() == 0) {
+                emptyState(posts, R.drawable.ic_chat_empty, "Записей пока нет. Напишите первую — можно с фото или GIF.", "Написать", () -> writeToCommunity(community));
+                return;
+            }
+            header.setText("Записи  ·  " + items.length());
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject post = items.optJSONObject(i);
+                if (post != null) {
+                    communityPostCard(posts, post);
+                }
+            }
+        }, null);
     }
 
     private static String plural(int n, String one, String few, String many) {

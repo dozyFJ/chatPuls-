@@ -301,6 +301,9 @@ test('community posts: members only, feed from joined communities', async () => 
     assert.equal(post.status, 200);
     assert.equal(post.body.communityName, 'Клуб');
     assert.equal((await request(base, '/v1/communities/feed', { token: bob })).body.posts.length, 0);
+    assert.equal((await request(base, `/v1/communities/feed?id=${club.id}`, { token: bob })).status, 403);
+    assert.equal((await request(base, '/v1/communities/feed?id=999', { token: bob })).status, 404);
+    assert.equal((await request(base, `/v1/communities/feed?id=${club.id}`, { token: alice })).body.posts.length, 1);
     await request(base, '/v1/communities/join', { method: 'POST', token: bob, data: { id: club.id, join: true } });
     const feed = (await request(base, '/v1/communities/feed', { token: bob })).body.posts;
     assert.equal(feed.length, 1);

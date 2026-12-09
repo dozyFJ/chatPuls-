@@ -341,7 +341,12 @@ export async function createServer({ file, adminToken }) {
     if (method === 'GET' && path === '/v1/communities/feed') {
       const mineIds = new Set(state.communities.filter(c => c.members.includes(user)).map(c => c.id));
       const byId = new Map(state.communities.map(c => [c.id, c]));
-      const posts = state.communityPosts.filter(p => mineIds.has(p.community)).sort((a, b) => b.id - a.id).slice(0, 50)
+      // ?id=N — записи одного сообщества (страница сообщества); видят только участники.
+      const only = url.searchParams.has('id') ? Number(url.searchParams.get('id')) : null;
+      if (only !== null && !Number.isInteger(only)) return reply(res, 400, { error: 'invalid request' });
+      if (only !== null && !byId.has(only)) return reply(res, 404, { error: 'not found' });
+      if (only !== null && !mineIds.has(only)) return reply(res, 403, { error: 'members only' });
+      const posts = state.communityPosts.filter(p => mineIds.has(p.community) && (only === null || p.community === only)).sort((a, b) => b.id - a.id).slice(0, 50)
         .map(p => ({ ...light(p), communityName: byId.get(p.community).name, category: byId.get(p.community).category }));
       return reply(res, 200, { posts });
     }

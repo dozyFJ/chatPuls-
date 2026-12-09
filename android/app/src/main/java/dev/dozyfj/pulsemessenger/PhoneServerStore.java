@@ -972,7 +972,26 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         }
         if (method.equals("GET") && path.equals("/v1/communities/feed")) {
             JSONArray posts = new JSONArray();
-            try (Cursor c = db.rawQuery(COMMUNITY_POST_SELECT + "WHERE EXISTS(SELECT 1 FROM community_members m WHERE m.community = p.community AND m.name = ?) ORDER BY p.id DESC LIMIT 50", new String[]{user})) {
+            // ?id=N — записи одного сообщества (страница сообщества); видят только участники.
+            String only = params.get("id");
+            if (only != null) {
+                if (!only.matches("[0-9]{1,15}")) {
+                    throw new Failure(400);
+                }
+                try (Cursor c = db.rawQuery("SELECT 1 FROM communities WHERE id = ?", new String[]{only})) {
+                    if (!c.moveToFirst()) {
+                        throw new Failure(404);
+                    }
+                }
+                try (Cursor c = db.rawQuery("SELECT 1 FROM community_members WHERE community = ? AND name = ?", new String[]{only, user})) {
+                    if (!c.moveToFirst()) {
+                        throw new Failure(403);
+                    }
+                }
+            }
+            String sql = COMMUNITY_POST_SELECT + "WHERE EXISTS(SELECT 1 FROM community_members m WHERE m.community = p.community AND m.name = ?)"
+                    + (only != null ? " AND p.community = ?" : "") + " ORDER BY p.id DESC LIMIT 50";
+            try (Cursor c = db.rawQuery(sql, only != null ? new String[]{user, only} : new String[]{user})) {
                 while (c.moveToNext()) {
                     posts.put(communityPost(c));
                 }
