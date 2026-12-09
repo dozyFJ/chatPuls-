@@ -23,7 +23,7 @@ final class PhoneServerStore extends SQLiteOpenHelper {
     private final Context context;
 
     PhoneServerStore(Context context) {
-        super(context.getApplicationContext(), "pulse-host.db", null, 11);
+        super(context.getApplicationContext(), "pulse-host.db", null, 12);
         this.context = context.getApplicationContext();
     }
 
@@ -41,6 +41,41 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         createReactionTables(db);
         addPostImageColumns(db);
         createCommunityChat(db);
+        createCommunityChannels(db);
+    }
+
+    /** Свои каналы сообществ (версия 12): владелец создаёт, приватные — с паролем (PBKDF2), разблокировки по людям. */
+    private static void createCommunityChannels(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS community_channels (id INTEGER PRIMARY KEY AUTOINCREMENT, community INTEGER NOT NULL, name TEXT NOT NULL, salt TEXT NOT NULL, password TEXT NOT NULL, created INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS community_channel_unlocks (channel INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(channel, name))");
+    }
+
+    /** Канал сообщества как в API: key, name, private, unlocked. */
+    private static JSONObject channelView(SQLiteDatabase db, long channel, String name, boolean locked, String owner, String user) throws org.json.JSONException {
+        boolean unlocked = !locked || owner.equals(user);
+        if (!unlocked) {
+            try (Cursor c = db.rawQuery("SELECT 1 FROM community_channel_unlocks WHERE channel = ? AND name = ?", new String[]{Long.toString(channel), user})) {
+                unlocked = c.moveToFirst();
+            }
+        }
+        return new JSONObject().put("key", "c" + channel).put("name", name).put("private", locked).put("unlocked", unlocked);
+    }
+
+    /** Владелец сообщества или null, если его нет; участник ли user — иначе 403. */
+    private static String memberCommunityOwner(SQLiteDatabase db, String rawId, String user) throws Failure {
+        String owner;
+        try (Cursor c = db.rawQuery("SELECT owner FROM communities WHERE id = ?", new String[]{rawId})) {
+            if (!c.moveToFirst()) {
+                throw new Failure(404);
+            }
+            owner = c.getString(0);
+        }
+        try (Cursor c = db.rawQuery("SELECT 1 FROM community_members WHERE community = ? AND name = ?", new String[]{rawId, user})) {
+            if (!c.moveToFirst()) {
+                throw new Failure(403);
+            }
+        }
+        return owner;
     }
 
     /** Каналы-чаты сообществ (версия 11). */
@@ -216,6 +251,9 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 11) {
             createCommunityChat(db);
+        }
+        if (oldVersion < 12) {
+            createCommunityChannels(db);
         }
     }
 
@@ -849,6 +887,80 @@ final class PhoneServerStore extends SQLiteOpenHelper {
             db.insertOrThrow("community_members", null, member);
             return communityView(db, user, id);
         }
+        if (method.equals("GET") && path.equals("/v1/communities/channels")) {
+            String rawId = params.getOrDefault("id", "");
+            if (!rawId.matches("[0-9]{1,15}")) {
+                throw new Failure(404);
+            }
+            String owner = memberCommunityOwner(db, rawId, user);
+            JSONArray channels = new JSONArray();
+            channels.put(new JSONObject().put("key", "general").put("name", "общий").put("private", false).put("unlocked", true));
+            channels.put(new JSONObject().put("key", "flood").put("name", "флуд").put("private", false).put("unlocked", true));
+            try (Cursor c = db.rawQuery("SELECT id, name, password != '' FROM community_channels WHERE community = ? ORDER BY id", new String[]{rawId})) {
+                while (c.moveToNext()) {
+                    channels.put(channelView(db, c.getLong(0), c.getString(1), c.getInt(2) != 0, owner, user));
+                }
+            }
+            return new JSONObject().put("channels", channels);
+        }
+        if (method.equals("POST") && path.equals("/v1/communities/channels")) {
+            Object value = input.opt("id");
+            String name = input.optString("name", "").trim();
+            String password = input.optString("password", "");
+            if (!(value instanceof Integer || value instanceof Long) || name.length() < 2 || name.length() > 30
+                    || (!password.isEmpty() && (password.length() < 4 || password.length() > 64))) {
+                throw new Failure(400);
+            }
+            String rawId = value.toString();
+            String owner = memberCommunityOwner(db, rawId, user);
+            if (!owner.equals(user)) {
+                throw new Failure(403);
+            }
+            try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM community_channels WHERE community = ?", new String[]{rawId})) {
+                if (c.moveToFirst() && c.getInt(0) >= 20) {
+                    throw new Failure(409);
+                }
+            }
+            String salt = password.isEmpty() ? "" : random(16);
+            ContentValues values = new ContentValues();
+            values.put("community", Long.parseLong(rawId));
+            values.put("name", name);
+            values.put("salt", salt);
+            values.put("password", password.isEmpty() ? "" : derive(password, salt));
+            values.put("created", System.currentTimeMillis());
+            long channelId = db.insertOrThrow("community_channels", null, values);
+            return channelView(db, channelId, name, !password.isEmpty(), owner, user);
+        }
+        if (method.equals("POST") && path.equals("/v1/communities/channels/unlock")) {
+            Object value = input.opt("id");
+            String channel = input.optString("channel", "");
+            Object password = input.opt("password");
+            if (!(value instanceof Integer || value instanceof Long) || !channel.matches("c[0-9]{1,9}") || !(password instanceof String) || ((String) password).length() > 64) {
+                throw new Failure(400);
+            }
+            String rawId = value.toString();
+            String owner = memberCommunityOwner(db, rawId, user);
+            try (Cursor c = db.rawQuery("SELECT id, name, salt, password FROM community_channels WHERE community = ? AND id = ?", new String[]{rawId, channel.substring(1)})) {
+                if (!c.moveToFirst()) {
+                    throw new Failure(404);
+                }
+                long channelId = c.getLong(0);
+                boolean locked = !c.getString(3).isEmpty();
+                if (channelView(db, channelId, c.getString(1), locked, owner, user).getBoolean("unlocked")) {
+                    return new JSONObject().put("ok", true);
+                }
+                byte[] expected = c.getString(3).getBytes(StandardCharsets.UTF_8);
+                byte[] actual = derive((String) password, c.getString(2)).getBytes(StandardCharsets.UTF_8);
+                if (!MessageDigest.isEqual(expected, actual)) {
+                    throw new Failure(403);
+                }
+                ContentValues values = new ContentValues();
+                values.put("channel", channelId);
+                values.put("name", user);
+                db.insertWithOnConflict("community_channel_unlocks", null, values, SQLiteDatabase.CONFLICT_IGNORE);
+                return new JSONObject().put("ok", true);
+            }
+        }
         if ((method.equals("GET") || method.equals("POST")) && path.equals("/v1/communities/messages")) {
             String rawId;
             String channel;
@@ -860,17 +972,18 @@ final class PhoneServerStore extends SQLiteOpenHelper {
                 rawId = value instanceof Integer || value instanceof Long ? value.toString() : "";
                 channel = input.optString("channel", "");
             }
-            if (!rawId.matches("[0-9]{1,15}") || (!channel.equals("general") && !channel.equals("flood"))) {
+            if (!rawId.matches("[0-9]{1,15}") || !channel.matches("general|flood|c[0-9]{1,9}")) {
                 throw new Failure(400);
             }
-            try (Cursor c = db.rawQuery("SELECT 1 FROM communities WHERE id = ?", new String[]{rawId})) {
-                if (!c.moveToFirst()) {
-                    throw new Failure(404);
-                }
-            }
-            try (Cursor c = db.rawQuery("SELECT 1 FROM community_members WHERE community = ? AND name = ?", new String[]{rawId, user})) {
-                if (!c.moveToFirst()) {
-                    throw new Failure(403);
+            String channelOwner = memberCommunityOwner(db, rawId, user);
+            if (channel.startsWith("c")) {
+                try (Cursor c = db.rawQuery("SELECT id, name, password != '' FROM community_channels WHERE community = ? AND id = ?", new String[]{rawId, channel.substring(1)})) {
+                    if (!c.moveToFirst()) {
+                        throw new Failure(404);
+                    }
+                    if (!channelView(db, c.getLong(0), c.getString(1), c.getInt(2) != 0, channelOwner, user).getBoolean("unlocked")) {
+                        throw new Failure(403);
+                    }
                 }
             }
             if (method.equals("GET")) {

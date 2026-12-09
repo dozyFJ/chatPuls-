@@ -401,3 +401,35 @@ test('community channels: members-only group chat', async () => {
     await f.cleanup();
   }
 });
+
+test('community custom channels: owner creates, private needs password', async () => {
+  const f = await fixture();
+  const base = await f.start();
+  try {
+    const register = username => request(base, '/v1/register', { method: 'POST', data: { username, password: 'password-123' } });
+    const alice = (await register('alice')).body.token;
+    const bob = (await register('bob')).body.token;
+    const club = (await request(base, '/v1/communities', { method: 'POST', token: alice, data: { name: 'Клуб', category: 0 } })).body;
+    await request(base, '/v1/communities/join', { method: 'POST', token: bob, data: { id: club.id, join: true } });
+    const create = (token, data) => request(base, '/v1/communities/channels', { method: 'POST', token, data: { id: club.id, ...data } });
+    assert.equal((await create(bob, { name: 'чужой' })).status, 403);
+    const open = (await create(alice, { name: 'мемы' })).body;
+    const secret = (await create(alice, { name: 'админы', password: 'tajna' })).body;
+    assert.equal(secret.private, true);
+    const list = (await request(base, `/v1/communities/channels?id=${club.id}`, { token: bob })).body.channels;
+    assert.deepEqual(list.map(c => c.key), ['general', 'flood', open.key, secret.key]);
+    assert.equal(list[3].unlocked, false);
+    const say = (token, channel) => request(base, '/v1/communities/messages', { method: 'POST', token, data: { id: club.id, channel, text: 'hi' } });
+    assert.equal((await say(bob, open.key)).status, 200);
+    assert.equal((await say(bob, secret.key)).status, 403);
+    assert.equal((await say(alice, secret.key)).status, 200);
+    const unlock = password => request(base, '/v1/communities/channels/unlock', { method: 'POST', token: bob, data: { id: club.id, channel: secret.key, password } });
+    assert.equal((await unlock('wrong')).status, 403);
+    assert.equal((await unlock('tajna')).status, 200);
+    assert.equal((await say(bob, secret.key)).status, 200);
+    assert.equal((await say(bob, 'c999')).status, 404);
+  } finally {
+    await f.stop();
+    await f.cleanup();
+  }
+});

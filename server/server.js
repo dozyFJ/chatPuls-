@@ -45,6 +45,8 @@ export async function createServer({ file, adminToken }) {
   state.communityPosts ??= [];
   state.nextCommunityPost ??= 1;
   state.communityMessages ??= [];
+  state.communityChannels ??= [];
+  state.nextCommunityChannel ??= 1;
   state.nextCommunityMessage ??= 1;
   state.reactions ??= {};
   state.comments ??= [];
@@ -141,7 +143,19 @@ export async function createServer({ file, adminToken }) {
   // ---- «Пульс дружбы»: подписки, друзья, близкие, профили, стена, истории ----
   const audiences = ['all', 'friends', 'close'];
   const base64Pattern = /^[A-Za-z0-9+/]*={0,2}$/;
-  const communityChannels = ['general', 'flood'];
+  // Каналы сообщества: два встроенных (общий, флуд) + свои каналы владельца, в т. ч. приватные с паролем.
+  const channelPattern = /^(general|flood|c\d{1,9})$/;
+  const channelView = (community, channel, user) => ({
+    key: 'c' + channel.id, name: channel.name, private: Boolean(channel.password),
+    unlocked: !channel.password || community.owner === user || channel.unlocked.includes(user),
+  });
+  const channelsOf = (community, user) => [
+    { key: 'general', name: 'общий', private: false, unlocked: true },
+    { key: 'flood', name: 'флуд', private: false, unlocked: true },
+    ...state.communityChannels.filter(c => c.community === community.id).map(c => channelView(community, c, user)),
+  ];
+  const customChannel = (community, key) => key.startsWith('c')
+    ? state.communityChannels.find(c => c.community === community.id && c.id === Number(key.slice(1))) : null;
   // Фото/GIF в записях: необязательное поле image (base64, до 500 000 символов). В лентах отдаём только hasImage,
   // саму картинку — отдельно через GET /v1/media, чтобы ленты оставались лёгкими.
   const postImage = value => value === undefined || value === null || value === '' ? null
@@ -251,16 +265,68 @@ export async function createServer({ file, adminToken }) {
       });
       return reply(res, result.code, result.code === 200 ? communityView(result.body) : result.body);
     }
-    // Каналы-чаты сообществ (как у сервера в Discord): общий и флуд. Читать и писать — только участникам.
+    if (method === 'GET' && path === '/v1/communities/channels') {
+      const community = state.communities.find(c => c.id === Number(url.searchParams.get('id')));
+      if (!community) return reply(res, 404, { error: 'not found' });
+      if (!community.members.includes(user)) return reply(res, 403, { error: 'members only' });
+      return reply(res, 200, { channels: channelsOf(community, user) });
+    }
+    if (method === 'POST' && path === '/v1/communities/channels') {
+      const input = await json(req, res);
+      if (!input) return;
+      const name = typeof input.name === 'string' ? input.name.trim() : '';
+      const password = typeof input.password === 'string' ? input.password : '';
+      if (!Number.isInteger(input.id) || name.length < 2 || name.length > 30 || (password && (password.length < 4 || password.length > 64)))
+        return reply(res, 400, { error: 'invalid channel' });
+      const community = state.communities.find(c => c.id === input.id);
+      if (!community) return reply(res, 404, { error: 'not found' });
+      if (community.owner !== user) return reply(res, 403, { error: 'owner only' });
+      if (state.communityChannels.filter(c => c.community === community.id).length >= 20) return reply(res, 409, { error: 'too many channels' });
+      const salt = password ? randomBytes(16).toString('hex') : '';
+      const hash = password ? (await scrypt(password, salt, 64)).toString('hex') : '';
+      const channel = await change(next => {
+        const item = { id: next.nextCommunityChannel++, community: community.id, name, salt, password: hash, unlocked: [], time: Date.now() };
+        next.communityChannels.push(item);
+        return item;
+      });
+      return reply(res, 200, channelView(community, channel, user));
+    }
+    if (method === 'POST' && path === '/v1/communities/channels/unlock') {
+      const input = await json(req, res);
+      if (!input) return;
+      if (!Number.isInteger(input.id) || typeof input.channel !== 'string' || !/^c\d{1,9}$/.test(input.channel)
+          || typeof input.password !== 'string' || input.password.length > 64) return reply(res, 400, { error: 'invalid request' });
+      if (!allowed('unlock:' + user)) return reply(res, 429, { error: 'too many attempts' });
+      const community = state.communities.find(c => c.id === input.id);
+      if (!community) return reply(res, 404, { error: 'not found' });
+      if (!community.members.includes(user)) return reply(res, 403, { error: 'members only' });
+      const channel = customChannel(community, input.channel);
+      if (!channel) return reply(res, 404, { error: 'not found' });
+      if (channelView(community, channel, user).unlocked) return reply(res, 200, { ok: true });
+      const derived = await scrypt(input.password, channel.salt, 64);
+      const expected = Buffer.from(channel.password, 'hex');
+      if (expected.length !== derived.length || !timingSafeEqual(expected, derived)) return reply(res, 403, { error: 'wrong password' });
+      await change(next => {
+        const stored = next.communityChannels.find(c => c.id === channel.id);
+        if (stored && !stored.unlocked.includes(user)) stored.unlocked.push(user);
+      });
+      return reply(res, 200, { ok: true });
+    }
+    // Каналы-чаты сообществ (как у сервера в Discord). Читать и писать — только участникам, приватные — после пароля.
     if ((method === 'GET' || method === 'POST') && path === '/v1/communities/messages') {
       const input = method === 'POST' ? await json(req, res) : {
         id: Number(url.searchParams.get('id')), channel: url.searchParams.get('channel'), after: Number(url.searchParams.get('after') || 0),
       };
       if (!input) return;
-      if (!Number.isInteger(input.id) || !communityChannels.includes(input.channel)) return reply(res, 400, { error: 'invalid request' });
+      if (!Number.isInteger(input.id) || typeof input.channel !== 'string' || !channelPattern.test(input.channel)) return reply(res, 400, { error: 'invalid request' });
       const community = state.communities.find(c => c.id === input.id);
       if (!community) return reply(res, 404, { error: 'not found' });
       if (!community.members.includes(user)) return reply(res, 403, { error: 'members only' });
+      if (input.channel.startsWith('c')) {
+        const channel = customChannel(community, input.channel);
+        if (!channel) return reply(res, 404, { error: 'not found' });
+        if (!channelView(community, channel, user).unlocked) return reply(res, 403, { error: 'locked' });
+      }
       if (method === 'GET') {
         const after = Number.isInteger(input.after) && input.after > 0 ? input.after : 0;
         const messages = state.communityMessages.filter(m => m.community === community.id && m.channel === input.channel && m.id > after)

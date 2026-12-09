@@ -529,6 +529,11 @@ public final class MainActivity extends Activity {
             exitSelection();
             return;
         }
+        if (!this.feedOpen && this.peer == null && this.page == 4 && this.openedCommunity != null && this.openedChannel != null) {
+            this.openedChannel = null;
+            render();
+            return;
+        }
         if (!this.feedOpen && this.peer == null && this.page == 4 && this.openedCommunity != null) {
             this.openedCommunity = null;
             render();
@@ -1696,7 +1701,7 @@ public final class MainActivity extends Activity {
 
     private String renderKey() {
         return this.page + "|" + this.peer + "|" + this.allChatsTab + "|" + this.feedSection + "|" + this.settingsTab + "|"
-                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.clipRecommendations + "|" + this.communityCategory + "|" + this.feedFilter + "|" + this.openFolder + "|" + (this.openedCommunity == null ? "" : this.openedCommunity.optLong("id") + "/" + this.communityChannel);
+                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.clipRecommendations + "|" + this.communityCategory + "|" + this.feedFilter + "|" + this.openFolder + "|" + (this.openedCommunity == null ? "" : this.openedCommunity.optLong("id") + "/" + this.openedChannel);
     }
 
     /** Векторная иконка по центру кнопки вместо символа из шрифта. */
@@ -1917,12 +1922,7 @@ public final class MainActivity extends Activity {
             // С «Все» свайп вправо возвращает на «Вы» (ниже, общим путём).
         }
         if (current == NAV_COMMUNITIES && this.page == 4 && this.openedCommunity != null) {
-            int next = this.communityChannel + direction;
-            if (next >= 0 && next < COMMUNITY_CHANNEL_TITLES.length) {
-                this.communityChannel = next;
-                render();
-            }
-            return;
+            return; // внутри сообщества свайп ничего не листает
         }
         if (current == NAV_COMMUNITIES && this.page == 4 && this.openedCommunity == null) {
             int next = this.communityCategory + direction;
@@ -6138,13 +6138,12 @@ public final class MainActivity extends Activity {
     /** Открыть страницу сообщества — отдельной страницей, не нижним листом. */
     private void openCommunity(final JSONObject community) {
         this.openedCommunity = community;
-        this.communityChannel = 0;
+        this.openedChannel = null;
         render();
     }
 
-    private static final String[] COMMUNITY_CHANNELS = {"general", "flood"};
-    private static final String[] COMMUNITY_CHANNEL_TITLES = {"# общий", "# флуд", "Записи"};
-    private int communityChannel; // 0 — #общий, 1 — #флуд, 2 — записи
+    private String openedChannel; // ключ открытого канала (general, flood, c<id>); null — стена «Записи»
+    private String openedChannelName;
 
     /** Страница сообщества как сервер в Discord: шапка, каналы-пилюли слайдером, внутри — чат канала или записи. */
     private void showCommunityPage(final JSONObject community) {
@@ -6209,40 +6208,189 @@ public final class MainActivity extends Activity {
             about.setPadding(0, dp(10.0f), 0, 0);
             banner.addView(about, new LinearLayout.LayoutParams(-1, -2));
         }
-        // Каналы — пилюли слайдером.
-        HorizontalScrollView strip = new HorizontalScrollView(this);
-        strip.setHorizontalScrollBarEnabled(false);
-        LinearLayout pills = new LinearLayout(this);
-        pills.setPadding(0, dp(10.0f), 0, dp(8.0f));
-        strip.addView(pills, new FrameLayout.LayoutParams(-2, -2));
-        for (int i = 0; i < COMMUNITY_CHANNEL_TITLES.length; i++) {
-            final int channel = i;
-            boolean on = this.communityChannel == i;
-            TextView pill = text(COMMUNITY_CHANNEL_TITLES[i], 14, on ? onAccent() : ink(), true);
-            pill.setGravity(Gravity.CENTER);
-            pill.setPadding(dp(16.0f), 0, dp(16.0f), 0);
-            pill.setBackground(on ? accentPill(18) : surface(container(), 18, surfaceOutline()));
-            pop(pill, 0.94f);
-            pill.setOnClickListener(v -> {
-                if (this.communityChannel != channel) {
-                    this.communityChannel = channel;
-                    render();
-                }
-            });
-            LinearLayout.LayoutParams pillParams = new LinearLayout.LayoutParams(-2, dp(36.0f));
-            pillParams.setMarginEnd(dp(8.0f));
-            pills.addView(pill, pillParams);
-        }
-        this.content.addView(strip, new LinearLayout.LayoutParams(-1, -2));
         if (!joined) {
             emptyState(this.content, R.drawable.ic_community_rail, "Каналы и записи видят только участники. Вступите, чтобы читать и писать.", null, null);
             return;
         }
-        if (this.communityChannel >= 2) {
-            showCommunityPosts(community);
-        } else {
-            showCommunityChannel(community, COMMUNITY_CHANNELS[this.communityChannel]);
+        if (this.openedChannel != null) {
+            // Открытый канал: «‹ Записи» и чат канала.
+            TextView toWall = text("Записи", 14, accent(), true);
+            Drawable wallIcon = getDrawable(R.drawable.ic_back).mutate();
+            wallIcon.setTint(accent());
+            wallIcon.setBounds(0, 0, dp(16.0f), dp(16.0f));
+            toWall.setCompoundDrawablesRelative(wallIcon, null, null, null);
+            toWall.setCompoundDrawablePadding(dp(4.0f));
+            toWall.setPadding(dp(4.0f), dp(12.0f), dp(8.0f), dp(4.0f));
+            toWall.setOnClickListener(v -> {
+                this.openedChannel = null;
+                render();
+            });
+            this.content.addView(toWall);
+            TextView title = text("# " + this.openedChannelName, 18, ink(), true);
+            title.setPadding(dp(4.0f), dp(2.0f), 0, dp(4.0f));
+            this.content.addView(title);
+            showCommunityChannel(community, this.openedChannel, this.openedChannelName);
+            return;
         }
+        // Стена сообщества: секция «Каналы» — слайдер карточек, ниже «Записи».
+        TextView channelsHeader = text("Каналы", 13, muted(), true);
+        channelsHeader.setPadding(dp(4.0f), dp(14.0f), 0, dp(6.0f));
+        this.content.addView(channelsHeader);
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        final LinearLayout cards = new LinearLayout(this);
+        strip.addView(cards, new FrameLayout.LayoutParams(-2, -2));
+        this.content.addView(strip, new LinearLayout.LayoutParams(-1, -2));
+        serverCall("/v1/communities/channels?id=" + community.optLong("id"), null, result -> {
+            JSONArray channels = result.optJSONArray("channels");
+            for (int i = 0; channels != null && i < channels.length(); i++) {
+                JSONObject channel = channels.optJSONObject(i);
+                if (channel != null) {
+                    cards.addView(channelCard(community, channel), channelCardParams());
+                }
+            }
+            if (owner) {
+                LinearLayout add = column();
+                add.setGravity(Gravity.CENTER);
+                add.setBackground(surface(0, 18, accent()));
+                ImageView plus = new ImageView(this);
+                plus.setImageResource(R.drawable.ic_tag);
+                plus.setImageTintList(ColorStateList.valueOf(accent()));
+                add.addView(plus, new LinearLayout.LayoutParams(dp(26.0f), dp(26.0f)));
+                TextView label = text("Новый канал", 14, accent(), true);
+                label.setPadding(0, dp(6.0f), 0, 0);
+                add.addView(label);
+                pop(add, 0.95f);
+                add.setOnClickListener(v -> createChannel(community));
+                cards.addView(add, channelCardParams());
+            }
+        }, null);
+        TextView postsHeader = text("Записи", 13, muted(), true);
+        postsHeader.setPadding(dp(4.0f), dp(14.0f), 0, dp(6.0f));
+        this.content.addView(postsHeader);
+        showCommunityPosts(community);
+    }
+
+    private LinearLayout.LayoutParams channelCardParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(132.0f), dp(104.0f));
+        params.setMarginEnd(dp(8.0f));
+        return params;
+    }
+
+    /** Карточка канала в слайдере: значок (# или замок), название, «приватный». */
+    private View channelCard(final JSONObject community, final JSONObject channel) {
+        final boolean locked = channel.optBoolean("private") && !channel.optBoolean("unlocked");
+        LinearLayout card = column();
+        card.setPadding(dp(14.0f), dp(12.0f), dp(12.0f), dp(12.0f));
+        card.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), card(), null));
+        FrameLayout badge = new FrameLayout(this);
+        badge.setBackground(channel.optBoolean("private") ? surface(secondaryContainer(), 12, 0) : accentPill(12));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(channel.optBoolean("private") ? R.drawable.ic_lock : R.drawable.ic_tag);
+        icon.setImageTintList(ColorStateList.valueOf(channel.optBoolean("private") ? ink() : onAccent()));
+        badge.addView(icon, new FrameLayout.LayoutParams(dp(20.0f), dp(20.0f), Gravity.CENTER));
+        card.addView(badge, new LinearLayout.LayoutParams(dp(36.0f), dp(36.0f)));
+        TextView name = text(channel.optString("name"), 15, ink(), true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setPadding(0, dp(8.0f), 0, 0);
+        card.addView(name);
+        card.addView(text(channel.optBoolean("private") ? (locked ? "приватный · пароль" : "приватный") : "открытый", 12, muted(), false));
+        pop(card, 0.95f);
+        card.setOnClickListener(v -> {
+            if (locked) {
+                unlockChannel(community, channel);
+            } else {
+                this.openedChannel = channel.optString("key");
+                this.openedChannelName = channel.optString("name");
+                render();
+            }
+        });
+        return card;
+    }
+
+    /** Владелец: новый канал (название и, если нужен приватный, пароль). */
+    private void createChannel(final JSONObject community) {
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(1);
+        LinearLayout panel = column();
+        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
+        panel.addView(text("Новый канал", 20, ink(), true));
+        final EditText name = field("Название (2–30 символов)", InputType.TYPE_CLASS_TEXT);
+        name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(30)});
+        panel.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        final EditText password = field("Пароль — только для приватного (необязательно)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
+        LinearLayout.LayoutParams passwordParams = new LinearLayout.LayoutParams(-1, -2);
+        passwordParams.topMargin = dp(8.0f);
+        panel.addView(password, passwordParams);
+        TextView hint = text("С паролем канал станет приватным: участники входят по паролю.", 12, muted(), false);
+        hint.setPadding(0, dp(6.0f), 0, 0);
+        panel.addView(hint);
+        Button create = button("Создать", true);
+        LinearLayout.LayoutParams createParams = new LinearLayout.LayoutParams(-1, -2);
+        createParams.topMargin = dp(12.0f);
+        panel.addView(create, createParams);
+        create.setOnClickListener(v -> {
+            String title = name.getText().toString().trim();
+            String secret = password.getText().toString();
+            if (title.length() < 2 || (!secret.isEmpty() && secret.length() < 4)) {
+                Toast.makeText(this, secret.isEmpty() || secret.length() >= 4 ? "Название от 2 символов" : "Пароль от 4 символов", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            create.setEnabled(false);
+            try {
+                JSONObject body = new JSONObject().put("id", community.optLong("id")).put("name", title);
+                if (!secret.isEmpty()) {
+                    body.put("password", secret);
+                }
+                serverCall("/v1/communities/channels", body, result -> {
+                    sheet.dismiss();
+                    Toast.makeText(this, "Канал «" + title + "» создан", Toast.LENGTH_SHORT).show();
+                    render();
+                }, () -> create.setEnabled(true));
+            } catch (JSONException ignored) {
+                create.setEnabled(true);
+            }
+        });
+        showSheet(sheet, panel);
+    }
+
+    /** Вход в приватный канал по паролю. */
+    private void unlockChannel(final JSONObject community, final JSONObject channel) {
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(1);
+        LinearLayout panel = column();
+        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
+        panel.addView(text("# " + channel.optString("name"), 20, ink(), true));
+        TextView about = text("Приватный канал. Введите пароль — его даёт владелец сообщества.", 13, muted(), false);
+        about.setPadding(0, dp(4.0f), 0, dp(8.0f));
+        panel.addView(about);
+        final EditText password = field("Пароль", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
+        panel.addView(password, new LinearLayout.LayoutParams(-1, -2));
+        Button enter = button("Войти", true);
+        LinearLayout.LayoutParams enterParams = new LinearLayout.LayoutParams(-1, -2);
+        enterParams.topMargin = dp(12.0f);
+        panel.addView(enter, enterParams);
+        enter.setOnClickListener(v -> {
+            enter.setEnabled(false);
+            try {
+                serverCall("/v1/communities/channels/unlock", new JSONObject().put("id", community.optLong("id"))
+                        .put("channel", channel.optString("key")).put("password", password.getText().toString()), result -> {
+                    sheet.dismiss();
+                    this.openedChannel = channel.optString("key");
+                    this.openedChannelName = channel.optString("name");
+                    render();
+                }, () -> {
+                    enter.setEnabled(true);
+                    Toast.makeText(this, "Неверный пароль", Toast.LENGTH_SHORT).show();
+                });
+            } catch (JSONException ignored) {
+                enter.setEnabled(true);
+            }
+        });
+        showSheet(sheet, panel);
     }
 
     /** Записи сообщества (вкладка «Записи»). */
@@ -6270,7 +6418,7 @@ public final class MainActivity extends Activity {
     }
 
     /** Канал-чат сообщества: сообщения всех участников, обновляются каждые 3 секунды, поле ввода снизу. */
-    private void showCommunityChannel(final JSONObject community, final String channel) {
+    private void showCommunityChannel(final JSONObject community, final String channel, final String channelName) {
         final long id = community.optLong("id");
         final LinearLayout list = column();
         list.setPadding(0, dp(4.0f), 0, dp(4.0f));
@@ -6282,7 +6430,7 @@ public final class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(8.0f), 0, dp(8.0f));
-        final EditText input = field("Написать в " + (channel.equals("general") ? "#общий" : "#флуд"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        final EditText input = field("Написать в #" + channelName, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         input.setSingleLine(false);
         input.setMaxLines(4);
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2000)});
