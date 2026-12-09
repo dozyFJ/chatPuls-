@@ -187,6 +187,7 @@ public final class MainActivity extends Activity {
     private ImageView settingsButton;
     private TextView brandText;
     private FrameLayout headerAvatar;
+    private ImageView pageMenuButton;
     private FrameLayout headerPeerAvatar;
     private String profileReturnPeer; // из какого чата открыли профиль — туда же вернёт «Назад»
     // Нижний док: 5 разделов. Контакты и архив — в меню-бургере,
@@ -840,6 +841,20 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams notificationParams = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
         headingRow.addView(this.notificationsButton, notificationParams);
         headingRow.addView(this.searchButton, searchParams);
+        // «⋯» пилюлей перед аватаркой — опции текущего раздела (выпадающее меню).
+        this.pageMenuButton = new ImageView(this);
+        this.pageMenuButton.setImageResource(R.drawable.ic_more_horiz);
+        this.pageMenuButton.setImageTintList(ColorStateList.valueOf(headerInk()));
+        this.pageMenuButton.setPadding(dp(10.0f), dp(4.0f), dp(10.0f), dp(4.0f));
+        this.pageMenuButton.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x33FFFFFF : 0x22000000), surface(container(), 16, 0), null));
+        this.pageMenuButton.setContentDescription("Опции раздела");
+        this.pageMenuButton.setTooltipText("Опции раздела");
+        this.pageMenuButton.setFocusable(true);
+        this.pageMenuButton.setOnClickListener(v -> {
+            pop(v, 0.9f);
+            showPageMenu(v);
+        });
+        headingRow.addView(this.pageMenuButton, new LinearLayout.LayoutParams(dp(46.0f), dp(32.0f)));
         // Справа — своя аватарка (как в YouTube/Gmail), нажатие открывает профиль.
         this.headerAvatar = new FrameLayout(this);
         this.headerAvatar.setClipToOutline(true);
@@ -7311,6 +7326,81 @@ public final class MainActivity extends Activity {
         });
     }
 
+    /** «⋯» в шапке раздела: опции текущей страницы. */
+    private void showPageMenu(View anchor) {
+        List<Object[]> items = new ArrayList<>();
+        if (this.page == 0 || this.page == 1) {
+            items.add(new Object[]{"Создать чат", R.drawable.ic_send, false});
+            items.add(new Object[]{"Новый контакт", R.drawable.ic_contacts, false});
+            items.add(new Object[]{"Прочитать все", R.drawable.ic_chat_empty, false});
+            items.add(new Object[]{this.chatFilter == 2 ? "Все чаты" : "Архив", R.drawable.ic_archive, false});
+            if (demoFeed()) {
+                items.add(new Object[]{"Тестовые переписки", R.drawable.ic_star, false});
+            }
+        } else if (this.page == 4) {
+            items.add(new Object[]{"Создать сообщество", R.drawable.ic_community_rail, false});
+            items.add(new Object[]{"Обновить", R.drawable.ic_repost, false});
+        } else if (this.page == 6) {
+            items.add(new Object[]{"Что нового?", R.drawable.ic_send, false});
+            items.add(new Object[]{"Изменить профиль", R.drawable.ic_profile_edit, false});
+            items.add(new Object[]{"Новая папка", R.drawable.ic_image, false});
+            items.add(new Object[]{"Обновить", R.drawable.ic_repost, false});
+        } else if (this.page == 7) {
+            items.add(new Object[]{"Новый звонок", R.drawable.ic_audio_call, false});
+            items.add(new Object[]{"Обновить", R.drawable.ic_repost, false});
+        }
+        items.add(new Object[]{"Настройки", R.drawable.ic_settings, false});
+        showDropdown(anchor, items, true, label -> {
+            switch (label) {
+                case "Создать чат":
+                case "Новый звонок":
+                    newChat();
+                    break;
+                case "Новый контакт":
+                    selectAllChatsTab(4);
+                    break;
+                case "Прочитать все":
+                    String currentOwner = owner();
+                    for (String name : this.store.unreadByPeer(currentOwner, user()).keySet()) {
+                        this.store.markRead(currentOwner, user(), name, Long.MAX_VALUE);
+                    }
+                    Toast.makeText(this, "Все чаты прочитаны", Toast.LENGTH_SHORT).show();
+                    render();
+                    break;
+                case "Архив":
+                    showMainMessages();
+                    selectHeaderFilter(2);
+                    break;
+                case "Все чаты":
+                    showMainMessages();
+                    selectHeaderFilter(0);
+                    break;
+                case "Тестовые переписки":
+                    seedDemoChats(true);
+                    Toast.makeText(this, "Тестовые переписки добавлены", Toast.LENGTH_SHORT).show();
+                    break;
+                case "Создать сообщество":
+                    createCommunity();
+                    break;
+                case "Что нового?":
+                    openPostComposer();
+                    break;
+                case "Изменить профиль":
+                    editWallProfile(wallProfileKey());
+                    break;
+                case "Новая папка":
+                    createFolder();
+                    break;
+                case "Обновить":
+                    render();
+                    break;
+                default:
+                    openPage(2);
+                    break;
+            }
+        });
+    }
+
     /** Выпадающее меню опций открытого чата (кнопка «⋯» в шапке): карточка под кнопкой, справа. */
     private void showChatMenu(View anchor) {
         final String name = this.peer;
@@ -9177,6 +9267,7 @@ public final class MainActivity extends Activity {
         this.notificationsButton.setVisibility(View.GONE); // уведомления — в бургере
         this.searchButton.setVisibility(View.GONE); // поиск — плашкой в чатах
         this.headerAvatar.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
+        this.pageMenuButton.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
         if (mainHeader) {
             showProfilePhoto(this.headerAvatar, wallProfileKey(), initialOf(user()), 14, ink());
         }
