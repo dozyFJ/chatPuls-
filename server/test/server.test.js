@@ -373,3 +373,31 @@ test('posts with images: hasImage in feeds, image via /v1/media', async () => {
     await f.cleanup();
   }
 });
+
+test('community channels: members-only group chat', async () => {
+  const f = await fixture();
+  const base = await f.start();
+  try {
+    const register = username => request(base, '/v1/register', { method: 'POST', data: { username, password: 'password-123' } });
+    const alice = (await register('alice')).body.token;
+    const bob = (await register('bob')).body.token;
+    const club = (await request(base, '/v1/communities', { method: 'POST', token: alice, data: { name: 'Клуб', category: 0 } })).body;
+    const send = (token, channel, text) => request(base, '/v1/communities/messages', { method: 'POST', token, data: { id: club.id, channel, text } });
+    assert.equal((await send(alice, 'general', 'Привет всем')).status, 200);
+    assert.equal((await send(alice, 'nope', 'x')).status, 400);
+    assert.equal((await send(bob, 'general', 'я тут')).status, 403);
+    assert.equal((await request(base, `/v1/communities/messages?id=${club.id}&channel=general`, { token: bob })).status, 403);
+    await request(base, '/v1/communities/join', { method: 'POST', token: bob, data: { id: club.id, join: true } });
+    const second = await send(bob, 'general', 'я тут');
+    assert.equal(second.status, 200);
+    await send(bob, 'flood', 'флуд');
+    const all = (await request(base, `/v1/communities/messages?id=${club.id}&channel=general`, { token: bob })).body.messages;
+    assert.deepEqual(all.map(m => m.text), ['Привет всем', 'я тут']);
+    const after = (await request(base, `/v1/communities/messages?id=${club.id}&channel=general&after=${all[0].id}`, { token: alice })).body.messages;
+    assert.deepEqual(after.map(m => m.author), ['bob']);
+    assert.equal((await request(base, '/v1/communities/messages?id=999&channel=general', { token: bob })).status, 404);
+  } finally {
+    await f.stop();
+    await f.cleanup();
+  }
+});

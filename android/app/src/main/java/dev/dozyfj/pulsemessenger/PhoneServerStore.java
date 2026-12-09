@@ -23,7 +23,7 @@ final class PhoneServerStore extends SQLiteOpenHelper {
     private final Context context;
 
     PhoneServerStore(Context context) {
-        super(context.getApplicationContext(), "pulse-host.db", null, 10);
+        super(context.getApplicationContext(), "pulse-host.db", null, 11);
         this.context = context.getApplicationContext();
     }
 
@@ -40,6 +40,13 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         createCommunityPostsTable(db);
         createReactionTables(db);
         addPostImageColumns(db);
+        createCommunityChat(db);
+    }
+
+    /** Каналы-чаты сообществ (версия 11). */
+    private static void createCommunityChat(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS community_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, community INTEGER NOT NULL, channel TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS community_messages_channel ON community_messages(community, channel, id)");
     }
 
     /** Фото/GIF в записях (версия 10): колонка image у записей стены и сообществ. */
@@ -206,6 +213,9 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 10) {
             addPostImageColumns(db);
+        }
+        if (oldVersion < 11) {
+            createCommunityChat(db);
         }
     }
 
@@ -838,6 +848,61 @@ final class PhoneServerStore extends SQLiteOpenHelper {
             member.put("joined", System.currentTimeMillis());
             db.insertOrThrow("community_members", null, member);
             return communityView(db, user, id);
+        }
+        if ((method.equals("GET") || method.equals("POST")) && path.equals("/v1/communities/messages")) {
+            String rawId;
+            String channel;
+            if (method.equals("GET")) {
+                rawId = params.getOrDefault("id", "");
+                channel = params.getOrDefault("channel", "");
+            } else {
+                Object value = input.opt("id");
+                rawId = value instanceof Integer || value instanceof Long ? value.toString() : "";
+                channel = input.optString("channel", "");
+            }
+            if (!rawId.matches("[0-9]{1,15}") || (!channel.equals("general") && !channel.equals("flood"))) {
+                throw new Failure(400);
+            }
+            try (Cursor c = db.rawQuery("SELECT 1 FROM communities WHERE id = ?", new String[]{rawId})) {
+                if (!c.moveToFirst()) {
+                    throw new Failure(404);
+                }
+            }
+            try (Cursor c = db.rawQuery("SELECT 1 FROM community_members WHERE community = ? AND name = ?", new String[]{rawId, user})) {
+                if (!c.moveToFirst()) {
+                    throw new Failure(403);
+                }
+            }
+            if (method.equals("GET")) {
+                String after = params.getOrDefault("after", "0");
+                if (!after.matches("[0-9]{1,15}")) {
+                    after = "0";
+                }
+                JSONArray messages = new JSONArray();
+                try (Cursor c = db.rawQuery("SELECT id, author, body, created FROM (SELECT * FROM community_messages WHERE community = ? AND channel = ? AND id > ? ORDER BY id DESC LIMIT 100) ORDER BY id",
+                        new String[]{rawId, channel, after})) {
+                    while (c.moveToNext()) {
+                        messages.put(new JSONObject().put("id", c.getLong(0)).put("author", c.getString(1)).put("text", c.getString(2)).put("time", c.getLong(3)));
+                    }
+                }
+                return new JSONObject().put("messages", messages);
+            }
+            String text = input.optString("text", "").trim();
+            if (text.isEmpty() || text.length() > 2000) {
+                throw new Failure(400);
+            }
+            ContentValues values = new ContentValues();
+            values.put("community", Long.parseLong(rawId));
+            values.put("channel", channel);
+            values.put("author", user);
+            values.put("body", text);
+            long now = System.currentTimeMillis();
+            values.put("created", now);
+            long messageId = db.insertOrThrow("community_messages", null, values);
+            // Храним последние 500 сообщений канала.
+            db.execSQL("DELETE FROM community_messages WHERE community = ? AND channel = ? AND id NOT IN (SELECT id FROM community_messages WHERE community = ? AND channel = ? ORDER BY id DESC LIMIT 500)",
+                    new Object[]{Long.parseLong(rawId), channel, Long.parseLong(rawId), channel});
+            return new JSONObject().put("id", messageId).put("author", user).put("text", text).put("time", now);
         }
         if (method.equals("POST") && path.equals("/v1/communities/posts")) {
             Object rawId = input.opt("id");

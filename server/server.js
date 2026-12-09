@@ -44,6 +44,8 @@ export async function createServer({ file, adminToken }) {
   state.nextCommunity ??= 1;
   state.communityPosts ??= [];
   state.nextCommunityPost ??= 1;
+  state.communityMessages ??= [];
+  state.nextCommunityMessage ??= 1;
   state.reactions ??= {};
   state.comments ??= [];
   state.nextComment ??= 1;
@@ -139,6 +141,7 @@ export async function createServer({ file, adminToken }) {
   // ---- «Пульс дружбы»: подписки, друзья, близкие, профили, стена, истории ----
   const audiences = ['all', 'friends', 'close'];
   const base64Pattern = /^[A-Za-z0-9+/]*={0,2}$/;
+  const communityChannels = ['general', 'flood'];
   // Фото/GIF в записях: необязательное поле image (base64, до 500 000 символов). В лентах отдаём только hasImage,
   // саму картинку — отдельно через GET /v1/media, чтобы ленты оставались лёгкими.
   const postImage = value => value === undefined || value === null || value === '' ? null
@@ -247,6 +250,37 @@ export async function createServer({ file, adminToken }) {
         return { code: 200, body: community };
       });
       return reply(res, result.code, result.code === 200 ? communityView(result.body) : result.body);
+    }
+    // Каналы-чаты сообществ (как у сервера в Discord): общий и флуд. Читать и писать — только участникам.
+    if ((method === 'GET' || method === 'POST') && path === '/v1/communities/messages') {
+      const input = method === 'POST' ? await json(req, res) : {
+        id: Number(url.searchParams.get('id')), channel: url.searchParams.get('channel'), after: Number(url.searchParams.get('after') || 0),
+      };
+      if (!input) return;
+      if (!Number.isInteger(input.id) || !communityChannels.includes(input.channel)) return reply(res, 400, { error: 'invalid request' });
+      const community = state.communities.find(c => c.id === input.id);
+      if (!community) return reply(res, 404, { error: 'not found' });
+      if (!community.members.includes(user)) return reply(res, 403, { error: 'members only' });
+      if (method === 'GET') {
+        const after = Number.isInteger(input.after) && input.after > 0 ? input.after : 0;
+        const messages = state.communityMessages.filter(m => m.community === community.id && m.channel === input.channel && m.id > after)
+          .slice(-100).map(({ id, author, text, time }) => ({ id, author, text, time }));
+        return reply(res, 200, { messages });
+      }
+      const text = typeof input.text === 'string' ? input.text.trim() : '';
+      if (!text || text.length > 2000) return reply(res, 400, { error: 'invalid message' });
+      const message = await change(next => {
+        const item = { id: next.nextCommunityMessage++, community: community.id, channel: input.channel, author: user, text, time: Date.now() };
+        next.communityMessages.push(item);
+        // Храним последние 500 сообщений канала, чтобы data.json не разрастался.
+        const inChannel = next.communityMessages.filter(m => m.community === item.community && m.channel === item.channel);
+        if (inChannel.length > 500) {
+          const drop = new Set(inChannel.slice(0, inChannel.length - 500));
+          next.communityMessages = next.communityMessages.filter(m => !drop.has(m));
+        }
+        return item;
+      });
+      return reply(res, 200, { id: message.id, author: user, text, time: message.time });
     }
     // Публикации в сообществах: писать могут участники, лента — из сообществ, где я участник.
     if (method === 'POST' && path === '/v1/communities/posts') {
