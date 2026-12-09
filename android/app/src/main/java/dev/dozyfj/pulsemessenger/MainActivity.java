@@ -225,6 +225,7 @@ public final class MainActivity extends Activity {
     private UpdateManager updates;
     private Button useHostButton;
     private ImageView videoCallButton;
+    private ImageView chatMenuButton; // «⋯» пилюлей в шапке чата → выпадающее меню опций
     private Button voiceButton;
     private MediaPlayer voicePlayer;
     private MediaRecorder voiceRecorder;
@@ -838,6 +839,22 @@ public final class MainActivity extends Activity {
         });
         headingRow.addView(this.audioCallButton, new LinearLayout.LayoutParams(dp(40.0f), dp(40.0f)));
         this.videoCallButton = addCallButton(headingRow, R.drawable.ic_video_call, "Видеозвонок");
+        this.chatMenuButton = new ImageView(this);
+        this.chatMenuButton.setImageResource(R.drawable.ic_more_horiz);
+        this.chatMenuButton.setImageTintList(ColorStateList.valueOf(headerInk()));
+        this.chatMenuButton.setPadding(dp(10.0f), dp(4.0f), dp(10.0f), dp(4.0f));
+        this.chatMenuButton.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x33FFFFFF : 0x22000000), surface(container(), 16, 0), null));
+        this.chatMenuButton.setContentDescription("Опции чата");
+        this.chatMenuButton.setTooltipText("Опции чата");
+        this.chatMenuButton.setFocusable(true);
+        this.chatMenuButton.setOnClickListener(v -> {
+            pop(v, 0.9f);
+            showChatMenu(v);
+        });
+        LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(dp(46.0f), dp(32.0f));
+        menuParams.setMarginStart(dp(4.0f));
+        menuParams.setMarginEnd(dp(6.0f));
+        headingRow.addView(this.chatMenuButton, menuParams);
         this.headerAction = headerControl("↻");
         headingRow.addView(this.headerAction, new LinearLayout.LayoutParams(dp(38.0f), dp(40.0f)));
         buildSearchPanel(headerLine);
@@ -6596,13 +6613,95 @@ public final class MainActivity extends Activity {
         });
     }
 
+    /** Выпадающее меню опций открытого чата (кнопка «⋯» в шапке): карточка под кнопкой, справа. */
+    private void showChatMenu(View anchor) {
+        final String name = this.peer;
+        if (name == null) {
+            return;
+        }
+        final String currentOwner = owner();
+        final boolean archived = this.store.isArchived(currentOwner, name);
+        final boolean blocked = this.store.isBlocked(currentOwner, name);
+        List<Object[]> items = new ArrayList<>();
+        items.add(new Object[]{"Профиль", R.drawable.ic_person, false});
+        items.add(new Object[]{"Фото чата", R.drawable.ic_image, false});
+        items.add(new Object[]{archived ? "Вернуть из архива" : "В архив", R.drawable.ic_archive, false});
+        items.add(new Object[]{blocked ? "Разблокировать" : "Заблокировать", R.drawable.ic_block, !blocked});
+        if (onlineAccount()) {
+            items.add(new Object[]{"Пожаловаться", R.drawable.ic_flag, true});
+        }
+        items.add(new Object[]{"Удалить чат", R.drawable.ic_delete, true});
+        LinearLayout panel = column();
+        panel.setPadding(0, dp(6.0f), 0, dp(6.0f));
+        panel.setBackground(surface(containerHigh(), 18, surfaceOutline()));
+        panel.setElevation(dp(8.0f));
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(panel, dp(230.0f), -2, true);
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8.0f));
+        popup.setBackgroundDrawable(new ColorDrawable(0));
+        int danger = this.dark ? 0xFFFFB4AB : 0xFFBA1A1A;
+        for (Object[] item : items) {
+            final String label = (String) item[0];
+            int color = (Boolean) item[2] ? danger : ink();
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16.0f), 0, dp(16.0f), 0);
+            row.setFocusable(true);
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), null, new ColorDrawable(0xFFFFFFFF)));
+            ImageView icon = new ImageView(this);
+            icon.setImageResource((Integer) item[1]);
+            icon.setImageTintList(ColorStateList.valueOf(color));
+            row.addView(icon, new LinearLayout.LayoutParams(dp(20.0f), dp(20.0f)));
+            TextView title = text(label, 15, color, false);
+            title.setPadding(dp(14.0f), 0, 0, 0);
+            row.addView(title, new LinearLayout.LayoutParams(0, -2, 1.0f));
+            row.setOnClickListener(v -> {
+                popup.dismiss();
+                switch (label) {
+                    case "Профиль":
+                        openPeerProfile();
+                        break;
+                    case "Фото чата":
+                        pickProfilePhoto(chatAvatarKey(name));
+                        break;
+                    case "В архив":
+                    case "Вернуть из архива":
+                        this.store.setArchived(currentOwner, name, !archived);
+                        Toast.makeText(this, archived ? "Чат возвращён из архива" : "Чат в архиве", Toast.LENGTH_SHORT).show();
+                        break;
+                    case "Заблокировать":
+                    case "Разблокировать":
+                        this.store.setBlocked(currentOwner, name, !blocked);
+                        Toast.makeText(this, blocked ? "Контакт разблокирован" : "Контакт заблокирован на этом устройстве", Toast.LENGTH_SHORT).show();
+                        break;
+                    case "Пожаловаться":
+                        reportAbuse(name, null, null);
+                        break;
+                    default:
+                        confirmDeleteChat(name);
+                        break;
+                }
+            });
+            panel.addView(row, new LinearLayout.LayoutParams(-1, dp(46.0f)));
+        }
+        popup.showAsDropDown(anchor, 0, dp(6.0f), Gravity.END);
+        panel.setPivotX(dp(230.0f));
+        panel.setPivotY(0);
+        popIn(panel, 0.9f);
+    }
+
     private void confirmDeleteChat(final String name) {
         final String currentOwner = owner();
         final String currentUser = user();
         showDialog(new SheetBuilder().setTitle("Удалить чат?").setMessage("Переписка с " + name + " будет удалена с этого устройства.").setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).setPositiveButton("Удалить", (dialog, which) -> {
             this.store.deleteChat(currentOwner, currentUser, name);
             this.preferences.edit().remove("draft|" + currentOwner + "|" + name).remove(chatAvatarKey(name) + "photo").apply();
-            refreshChats();
+            if (name.equals(this.peer)) {
+                this.peer = null;
+                render();
+            } else {
+                refreshChats();
+            }
 
         }).create());
     }
@@ -7930,6 +8029,7 @@ public final class MainActivity extends Activity {
         this.headerAction.setVisibility(View.GONE); // синхронизация идёт сама
         this.audioCallButton.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.videoCallButton.setVisibility(this.peer == null ? View.GONE : View.VISIBLE);
+        this.chatMenuButton.setVisibility(this.peer == null ? View.GONE : View.VISIBLE);
         if (this.peer != null) {
             setTitle(this.peer);
             this.headerTitle.setText(this.peer);
