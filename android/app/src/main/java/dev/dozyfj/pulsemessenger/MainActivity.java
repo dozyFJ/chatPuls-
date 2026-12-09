@@ -3970,6 +3970,9 @@ public final class MainActivity extends Activity {
             if (post.optBoolean("hasImage")) {
                 addPostMedia(card, "post", id);
             }
+            if ("demo".equals(post.optString("video"))) {
+                addDemoVideo(card);
+            }
             footers.put(id, postFooter(card, "post", id));
             if (mine) {
                 card.setOnLongClickListener(v -> {
@@ -4062,6 +4065,7 @@ public final class MainActivity extends Activity {
     private void showDemoFeed() {
         long now = System.currentTimeMillis();
         String[][] friends = {
+                {"chatpuls_team", "Первый видео-пост в chatPuls! Нажмите на видео, чтобы включить звук или поставить на паузу.", "3"},
                 {"anya_pulse", "Наконец-то переехали на chatPuls всей компанией Кто ещё не тут — пишите мне.", "12"},
                 {"max_dev", "Собрал свой лаунчер на Material 3, скоро выложу. Тёмная тема — топ.", "47"},
                 {"katya.art", "Новая серия рисунков почти готова. Завтра покажу в историях!", "130"},
@@ -4069,8 +4073,12 @@ public final class MainActivity extends Activity {
         JSONArray posts = new JSONArray();
         for (int i = 0; i < friends.length; i++) {
             try {
-                posts.put(new JSONObject().put("id", -1 - i).put("author", friends[i][0]).put("text", friends[i][1])
-                        .put("time", now - Long.parseLong(friends[i][2]) * 60_000L).put("audience", "all"));
+                JSONObject post = new JSONObject().put("id", -1 - i).put("author", friends[i][0]).put("text", friends[i][1])
+                        .put("time", now - Long.parseLong(friends[i][2]) * 60_000L).put("audience", "all");
+                if (i == 0) {
+                    post.put("video", "demo");
+                }
+                posts.put(post);
             } catch (JSONException ignored) {
             }
         }
@@ -4084,9 +4092,10 @@ public final class MainActivity extends Activity {
         TextView header = text("Сообщества · тест  ·  " + communities.length, 13, muted(), true);
         header.setPadding(dp(4.0f), dp(6.0f), 0, dp(6.0f));
         list.addView(header);
-        for (String[] row : communities) {
+        for (int i = 0; i < communities.length; i++) {
+            String[] row = communities[i];
             try {
-                communityPostCard(list, new JSONObject().put("communityName", row[0]).put("category", Integer.parseInt(row[1]))
+                communityPostCard(list, new JSONObject().put("id", -100 - i).put("communityName", row[0]).put("category", Integer.parseInt(row[1]))
                         .put("author", row[2]).put("text", row[3]).put("time", now - Long.parseLong(row[4]) * 60_000L));
             } catch (JSONException ignored) {
             }
@@ -4316,7 +4325,8 @@ public final class MainActivity extends Activity {
             // Тестовые записи (id ≤ 0) — правдоподобные числа без сервера.
             JSONObject fake = new JSONObject().put("counts", new JSONObject().put("like", (int) (Math.abs(id) * 7 % 40) + 3)
                     .put("fire", (int) (Math.abs(id) * 3 % 9))).put("comments", (int) (Math.abs(id) * 5 % 12)).put("mine", JSONObject.NULL);
-            applyReactions(footer, kind, id, id > 0 ? new JSONObject().put("counts", new JSONObject()).put("comments", 0).put("mine", JSONObject.NULL) : fake);
+            JSONObject saved = id > 0 ? null : this.demoReactions.get(kind + id);
+            applyReactions(footer, kind, id, id > 0 ? new JSONObject().put("counts", new JSONObject()).put("comments", 0).put("mine", JSONObject.NULL) : saved != null ? saved : fake);
         } catch (JSONException ignored) {
         }
         return footer;
@@ -4388,7 +4398,7 @@ public final class MainActivity extends Activity {
 
     private void react(final LinearLayout footer, final String kind, final long id, String reaction) {
         if (id <= 0) {
-            Toast.makeText(this, "Это тестовая запись", Toast.LENGTH_SHORT).show();
+            reactLocally(footer, kind, id, reaction);
             return;
         }
         try {
@@ -4396,6 +4406,162 @@ public final class MainActivity extends Activity {
                     result -> applyReactions(footer, kind, id, result), null);
         } catch (JSONException ignored) {
         }
+    }
+
+    // Тестовые записи (id ≤ 0): реакции и комментарии работают локально, без сервера — чтобы всё можно было потрогать.
+    private final java.util.Map<String, JSONObject> demoReactions = new java.util.HashMap<>();
+    private final java.util.Map<String, JSONArray> demoComments = new java.util.HashMap<>();
+    private static final String[][] DEMO_COMMENT_POOL = {
+            {"max_dev", "Огонь 🔥"}, {"anya_pulse", "Согласна на все сто"}, {"katya.art", "Красиво получилось!"},
+            {"sasha_run", "Я в деле"}, {"dima_test", "А когда следующая часть?"}, {"chatpuls_team", "Спасибо, что тестите!"},
+            {"max_test", "Плюсую"}, {"anya_test", "Ахаха, классика"}, {"katya.art", "Сохранила себе"},
+            {"max_dev", "Надо попробовать"}, {"sasha_run", "Мотивирует"}, {"dima_test", "Жиза"}};
+
+    private JSONObject demoSummary(String kind, long id) {
+        JSONObject saved = this.demoReactions.get(kind + id);
+        if (saved != null) {
+            return saved;
+        }
+        try {
+            return new JSONObject().put("counts", new JSONObject().put("like", (int) (Math.abs(id) * 7 % 40) + 3)
+                    .put("fire", (int) (Math.abs(id) * 3 % 9))).put("comments", (int) (Math.abs(id) * 5 % 12)).put("mine", JSONObject.NULL);
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    private void reactLocally(LinearLayout footer, String kind, long id, String reaction) {
+        try {
+            JSONObject summary = new JSONObject(demoSummary(kind, id).toString());
+            JSONObject counts = summary.optJSONObject("counts");
+            if (counts == null) {
+                counts = new JSONObject();
+                summary.put("counts", counts);
+            }
+            String mine = summary.isNull("mine") ? null : summary.optString("mine", null);
+            if (mine != null) {
+                counts.put(mine, Math.max(0, counts.optInt(mine) - 1));
+            }
+            if (reaction.equals(mine)) {
+                summary.put("mine", JSONObject.NULL);
+            } else {
+                counts.put(reaction, counts.optInt(reaction) + 1);
+                summary.put("mine", reaction);
+            }
+            this.demoReactions.put(kind + id, summary);
+            applyReactions(footer, kind, id, summary);
+        } catch (JSONException ignored) {
+        }
+    }
+
+    private JSONArray demoCommentList(String kind, long id) {
+        JSONArray list = this.demoComments.get(kind + id);
+        if (list == null) {
+            list = new JSONArray();
+            int count = demoSummary(kind, id).optInt("comments");
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < count; i++) {
+                String[] c = DEMO_COMMENT_POOL[(int) ((Math.abs(id) * 3 + i) % DEMO_COMMENT_POOL.length)];
+                try {
+                    list.put(new JSONObject().put("author", c[0]).put("text", c[1]).put("time", now - (count - i) * 7L * 60_000L));
+                } catch (JSONException ignored) {
+                }
+            }
+            this.demoComments.put(kind + id, list);
+        }
+        return list;
+    }
+
+    // ---- Тестовый видео-пост (видео из ресурсов приложения; настоящие видео в постах — когда будет сервер на VPS) ----
+
+    /** Видео в карточке: квадрат со скруглением, играет без звука по кругу; нажатие — звук, повторное — пауза. */
+    private void addDemoVideo(LinearLayout card) {
+        final FrameLayout frame = new FrameLayout(this);
+        frame.setBackground(surface(0xFF1B4F80, 14, 0));
+        frame.setClipToOutline(true);
+        final android.view.TextureView texture = new android.view.TextureView(this);
+        frame.addView(texture, new FrameLayout.LayoutParams(-1, -1));
+        final TextView badge = text("ВИДЕО · без звука", 11, 0xFFFFFFFF, true);
+        badge.setPadding(dp(10.0f), dp(4.0f), dp(10.0f), dp(4.0f));
+        badge.setBackground(surface(0x66000000, 12, 0));
+        FrameLayout.LayoutParams badgeParams = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+        badgeParams.setMargins(dp(10.0f), dp(10.0f), 0, 0);
+        frame.addView(badge, badgeParams);
+        final ImageView paused = new ImageView(this);
+        paused.setImageResource(R.drawable.ic_send);
+        paused.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        paused.setPadding(dp(16.0f), dp(16.0f), dp(16.0f), dp(16.0f));
+        paused.setBackground(surface(0x66000000, 32, 0));
+        paused.setVisibility(View.GONE);
+        frame.addView(paused, new FrameLayout.LayoutParams(dp(64.0f), dp(64.0f), Gravity.CENTER));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(10.0f);
+        card.addView(frame, params);
+        // Квадрат: высота = ширине.
+        frame.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int width = r - l;
+            if (width > 0 && v.getLayoutParams().height != width) {
+                v.getLayoutParams().height = width;
+                v.post(v::requestLayout);
+            }
+        });
+        final android.media.MediaPlayer[] player = new android.media.MediaPlayer[1];
+        final boolean[] sound = {false};
+        texture.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture surfaceTexture, int width, int height) {
+                try {
+                    android.media.MediaPlayer mp = android.media.MediaPlayer.create(MainActivity.this, R.raw.demo_video);
+                    if (mp == null) {
+                        return;
+                    }
+                    player[0] = mp;
+                    mp.setSurface(new android.view.Surface(surfaceTexture));
+                    mp.setLooping(true);
+                    mp.setVolume(0f, 0f);
+                    mp.start();
+                } catch (RuntimeException ignored) {
+                }
+            }
+
+            @Override
+            public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture surfaceTexture, int width, int height) {
+            }
+
+            @Override
+            public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture surfaceTexture) {
+                if (player[0] != null) {
+                    player[0].release();
+                    player[0] = null;
+                }
+                return true;
+            }
+
+            @Override
+            public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture surfaceTexture) {
+            }
+        });
+        frame.setOnClickListener(v -> {
+            android.media.MediaPlayer mp = player[0];
+            if (mp == null) {
+                return;
+            }
+            try {
+                if (!mp.isPlaying()) {
+                    mp.start();
+                    paused.setVisibility(View.GONE);
+                } else if (!sound[0]) {
+                    sound[0] = true;
+                    mp.setVolume(1f, 1f);
+                    badge.setText("ВИДЕО · звук");
+                } else {
+                    mp.pause();
+                    paused.setVisibility(View.VISIBLE);
+                    popIn(paused, 0.8f);
+                }
+            } catch (RuntimeException ignored) {
+            }
+        });
     }
 
     private void loadReactions(final String kind, final java.util.Map<Long, LinearLayout> footers) {
@@ -4422,10 +4588,6 @@ public final class MainActivity extends Activity {
 
     /** Комментарии к записи — нижним листом: список и поле ввода. */
     private void openComments(final LinearLayout footer, final String kind, final long id) {
-        if (id <= 0) {
-            Toast.makeText(this, "Это тестовая запись", Toast.LENGTH_SHORT).show();
-            return;
-        }
         final Dialog sheet = new Dialog(this);
         sheet.requestWindowFeature(1);
         LinearLayout panel = column();
@@ -4446,7 +4608,7 @@ public final class MainActivity extends Activity {
         Button send = iconOnly(button("", true), R.drawable.ic_send, 20, onAccent());
         row.addView(send, new LinearLayout.LayoutParams(dp(52.0f), dp(48.0f)));
         panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        final Runnable reload = () -> serverCall("/v1/comments?kind=" + kind + "&id=" + id, null, result -> {
+        final java.util.function.Consumer<JSONObject> show = result -> {
             list.removeAllViews();
             JSONArray comments = result.optJSONArray("comments");
             if (comments == null || comments.length() == 0) {
@@ -4475,13 +4637,37 @@ public final class MainActivity extends Activity {
                 list.addView(item);
             }
             scroller.post(() -> scroller.fullScroll(View.FOCUS_DOWN));
-        }, () -> {
-            list.removeAllViews();
-            list.addView(text("Нет связи с сервером", 14, muted(), false));
-        });
+        };
+        final Runnable reload = () -> {
+            if (id <= 0) {
+                try {
+                    show.accept(new JSONObject().put("comments", demoCommentList(kind, id)));
+                } catch (JSONException ignored) {
+                }
+                return;
+            }
+            serverCall("/v1/comments?kind=" + kind + "&id=" + id, null, show::accept, () -> {
+                list.removeAllViews();
+                list.addView(text("Нет связи с сервером", 14, muted(), false));
+            });
+        };
         send.setOnClickListener(v -> {
             String value = input.getText().toString().trim();
             if (value.isEmpty()) {
+                return;
+            }
+            if (id <= 0) {
+                // Тестовая запись: комментарий только на этом телефоне.
+                try {
+                    demoCommentList(kind, id).put(new JSONObject().put("author", user()).put("text", value).put("time", System.currentTimeMillis()));
+                    JSONObject summary = new JSONObject(demoSummary(kind, id).toString());
+                    summary.put("comments", demoCommentList(kind, id).length());
+                    this.demoReactions.put(kind + id, summary);
+                    applyReactions(footer, kind, id, summary);
+                } catch (JSONException ignored) {
+                }
+                input.setText("");
+                reload.run();
                 return;
             }
             try {
