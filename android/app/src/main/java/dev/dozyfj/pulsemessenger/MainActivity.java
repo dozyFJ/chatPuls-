@@ -475,10 +475,45 @@ public final class MainActivity extends Activity {
         this.updates.bind(this.updateListener);
         this.phoneHost.bind(this.hostListener);
         this.updates.checkIfNeeded();
+        ChatWatchService.appVisible = true;
+        ChatWatchService.startIfWanted(this); // уведомления в фоне, когда приложение закрыто
+        if (this.peer != null) {
+            ChatWatchService.clear(this, this.peer);
+        }
+        // Android 13+: разрешение на уведомления спрашиваем один раз.
+        if (Build.VERSION.SDK_INT >= 33 && onlineAccount() && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0
+                && !this.preferences.getBoolean("askedNotify", false)) {
+            this.preferences.edit().putBoolean("askedNotify", true).apply();
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 74);
+        }
+        openPeerFromIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openPeerFromIntent(intent);
+    }
+
+    /** Нажатие на уведомление о сообщении — открыть этот чат. */
+    private void openPeerFromIntent(Intent intent) {
+        String target = intent == null ? null : intent.getStringExtra(ChatWatchService.EXTRA_PEER);
+        if (target == null || target.isEmpty()) {
+            return;
+        }
+        intent.removeExtra(ChatWatchService.EXTRA_PEER);
+        this.page = 0;
+        this.openProfile = null;
+        this.friendsOpen = false;
+        this.peer = target;
+        ChatWatchService.clear(this, target);
+        render();
     }
 
     @Override
     protected void onPause() {
+        ChatWatchService.appVisible = false;
         this.calls.pause();
         finishVoiceRecording(false);
         stopVoicePlayback();
@@ -7995,6 +8030,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showConversation() {
+        ChatWatchService.clear(this, this.peer); // чат открыт — уведомление больше не нужно
         buildSelectionBar();
         updateSelectionBar();
         this.list = column();
@@ -9064,6 +9100,19 @@ public final class MainActivity extends Activity {
         pastelSwitch.setOnCheckedChangeListener((v, checked) -> {
             this.preferences.edit().putBoolean("pastel", checked).apply();
             recreate();
+        });
+        Switch bgNotify = new Switch(this);
+        bgNotify.setText("Уведомления, когда chatPuls закрыт");
+        bgNotify.setTextColor(ink());
+        bgNotify.setPadding(0, dp(12.0f), 0, dp(12.0f));
+        bgNotify.setChecked(this.preferences.getBoolean("bgNotify", true));
+        card.addView(bgNotify);
+        bgNotify.setOnCheckedChangeListener((v, checked) -> {
+            this.preferences.edit().putBoolean("bgNotify", checked).apply();
+            ChatWatchService.startIfWanted(this);
+            if (checked && Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 74);
+            }
         });
         Button themes = button("Темы · " + palette().name, false);
         themes.setOnClickListener(v -> showThemeManager());

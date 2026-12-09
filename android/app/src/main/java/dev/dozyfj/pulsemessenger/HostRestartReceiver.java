@@ -15,5 +15,6 @@ public final class HostRestartReceiver extends BroadcastReceiver {
         if (PhoneHost.wanted(context)) {
             PhoneHost.get(context).start();
         }
+        ChatWatchService.startIfWanted(context); // уведомления о сообщениях — сразу после перезагрузки и обновления
     }
 }
