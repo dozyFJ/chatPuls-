@@ -6024,7 +6024,58 @@ public final class MainActivity extends Activity {
         this.content.addView(pill, params);
     }
 
+    // ---- Тестовые переписки (только на телефоне, на сервер не уходят) ----
+    private static final String[][][] DEMO_CHATS = {
+            {{"anya_test"},
+                    {"in", "180", "Привет! Ты уже пробовал новый chatPuls?"},
+                    {"out", "176", "Да, ставлю каждое обновление по OTA"},
+                    {"in", "175", "Мне нравится, что можно постить фото и GIF"},
+                    {"out", "170", "И сообщества теперь отдельной страницей открываются"},
+                    {"in", "95", "Кинь потом ссылку на своё сообщество, вступлю"},
+                    {"out", "92", "Ок, создам вечером"},
+                    {"in", "14", "Ну что, создал? 🙂"},
+                    {"in", "13", "Жду приглашение"}},
+            {{"max_test"},
+                    {"out", "1500", "Макс, завтра созвон в силе?"},
+                    {"in", "1490", "Да, в 18:00. Видеозвонок тут попробуем"},
+                    {"out", "1488", "Звонки пока только в одной сети, проверим дома"},
+                    {"in", "1470", "Понял, тогда голосовым скину детали"},
+                    {"in", "60", "Кстати, сервер на VPS уже поднял?"}},
+            {{"dima_test"},
+                    {"in", "4400", "Сыграем сегодня?"},
+                    {"out", "4390", "Давай после восьми"},
+                    {"in", "4380", "Договорились"},
+                    {"out", "4300", "Я в сообществе «Геймеры» пост закинул, глянь"}},
+    };
+
+    /** Кладёт тестовые переписки в локальную базу. force=false — один раз на аккаунт (при включённом тестовом контенте). */
+    private void seedDemoChats(boolean force) {
+        final String currentOwner = owner();
+        final String currentUser = user();
+        String flag = "demoChats|" + currentOwner;
+        if (!force && (!demoFeed() || this.preferences.getBoolean(flag, false))) {
+            return;
+        }
+        this.preferences.edit().putBoolean(flag, true).apply();
+        long now = System.currentTimeMillis();
+        for (String[][] chat : DEMO_CHATS) {
+            String peer = chat[0][0];
+            this.store.createChat(currentOwner, peer);
+            for (int i = 1; i < chat.length; i++) {
+                boolean out = chat[i][0].equals("out");
+                long time = now - Long.parseLong(chat[i][1]) * 60_000L;
+                String id = "demo-" + peer + "-" + i;
+                this.store.delivered(currentOwner, currentUser, new ChatStore.Message(id, out ? currentUser : peer, out ? peer : currentUser,
+                        chat[i][2], time, 0, ChatStore.DELIVERED));
+            }
+        }
+        if (force) {
+            refreshChats();
+        }
+    }
+
     private void showChats() {
+        seedDemoChats(false);
         if (this.page == 0) {
             addChatSearchPill();
             addChatTabs();
@@ -7213,6 +7264,14 @@ public final class MainActivity extends Activity {
         demo.setChecked(demoFeed());
         card.addView(demo);
         demo.setOnCheckedChangeListener((v, checked) -> this.preferences.edit().putBoolean("demoFeed", checked).apply());
+        Button demoChats = button("Добавить тестовые переписки", false);
+        demoChats.setOnClickListener(v -> {
+            seedDemoChats(true);
+            Toast.makeText(this, "Тестовые переписки добавлены в «Чаты»", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams demoChatsParams = new LinearLayout.LayoutParams(-1, -2);
+        demoChatsParams.bottomMargin = dp(8.0f);
+        card.addView(demoChats, demoChatsParams);
         this.updateText = text("", 14, muted(), false);
         this.updateText.setPadding(0, dp(8.0f), 0, dp(8.0f));
         card.addView(this.updateText);
