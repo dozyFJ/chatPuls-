@@ -2921,6 +2921,9 @@ public final class MainActivity extends Activity {
             } else {
                 showWallPosts(true);
             }
+            if (demoFeed()) {
+                showMyDemoPosts();
+            }
         }
     }
 
@@ -3973,8 +3976,18 @@ public final class MainActivity extends Activity {
             if ("demo".equals(post.optString("video"))) {
                 addDemoVideo(card);
             }
+            if ("demo".equals(post.optString("gif"))) {
+                addDemoImage(card, R.raw.demo_gif, true);
+            }
+            if ("demo".equals(post.optString("photo"))) {
+                addDemoImage(card, R.raw.demo_photo, false);
+            }
+            JSONObject repost = post.optJSONObject("repost");
+            if (repost != null) {
+                addRepost(card, repost);
+            }
             footers.put(id, postFooter(card, "post", id));
-            if (mine) {
+            if (mine && id > 0) {
                 card.setOnLongClickListener(v -> {
                     showDialog(new SheetBuilder().setTitle("Удалить запись?").setNegativeButton("Отмена", null)
                             .setPositiveButton("Удалить", (dialog, which) -> {
@@ -4077,6 +4090,12 @@ public final class MainActivity extends Activity {
                         .put("time", now - Long.parseLong(friends[i][2]) * 60_000L).put("audience", "all");
                 if (i == 0) {
                     post.put("video", "demo");
+                } else if (friends[i][0].equals("max_dev")) {
+                    post.put("gif", "demo");
+                } else if (friends[i][0].equals("katya.art")) {
+                    post.put("photo", "demo");
+                } else if (friends[i][0].equals("sasha_run")) {
+                    post.put("repost", new JSONObject().put("author", "chatpuls_team").put("text", "Бегуны, у нас теперь есть сообщество «Спорт» — заходите!"));
                 }
                 posts.put(post);
             } catch (JSONException ignored) {
@@ -4470,6 +4489,95 @@ public final class MainActivity extends Activity {
             this.demoComments.put(kind + id, list);
         }
         return list;
+    }
+
+    /** Тестовые записи на своей странице «Вы»: видео, GIF, фото, репост и обычный текст. */
+    private void showMyDemoPosts() {
+        long now = System.currentTimeMillis();
+        JSONArray posts = new JSONArray();
+        try {
+            posts.put(new JSONObject().put("id", -200).put("author", user()).put("text", "Мой первый видео-пост").put("video", "demo")
+                    .put("time", now - 25 * 60_000L).put("audience", "all"));
+            posts.put(new JSONObject().put("id", -201).put("author", user()).put("text", "Пульс бьётся — chatPuls живой").put("gif", "demo")
+                    .put("time", now - 2 * 3_600_000L).put("audience", "all"));
+            posts.put(new JSONObject().put("id", -202).put("author", user()).put("text", "Закат в горах. Сохраню в галерею").put("photo", "demo")
+                    .put("time", now - 5 * 3_600_000L).put("audience", "friends"));
+            posts.put(new JSONObject().put("id", -203).put("author", user()).put("text", "Согласен, это лучший мессенджер!")
+                    .put("repost", new JSONObject().put("author", "anya_pulse").put("text", "Наконец-то переехали на chatPuls всей компанией.").put("photo", "demo"))
+                    .put("time", now - 9 * 3_600_000L).put("audience", "all"));
+            posts.put(new JSONObject().put("id", -204).put("author", user()).put("text", "Это запись только для близких — их видят друзья с пульсом от 60.")
+                    .put("time", now - 26 * 3_600_000L).put("audience", "close"));
+        } catch (JSONException ignored) {
+        }
+        LinearLayout list = column();
+        this.content.addView(list, new LinearLayout.LayoutParams(-1, -2));
+        feedSection(list, "Мои записи · тест", posts);
+    }
+
+    /** Картинка тестовой записи из ресурсов: фото или GIF (GIF анимируется на Android 9+). */
+    private void addDemoImage(LinearLayout card, int res, boolean gif) {
+        ImageView media = new ImageView(this);
+        media.setAdjustViewBounds(true);
+        media.setMaxHeight(dp(420.0f));
+        media.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        media.setBackground(surface(secondaryContainer(), 14, 0));
+        media.setClipToOutline(true);
+        try {
+            if (gif && Build.VERSION.SDK_INT >= 28) {
+                Drawable drawable = android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(getResources(), res));
+                media.setImageDrawable(drawable);
+                if (drawable instanceof android.graphics.drawable.AnimatedImageDrawable) {
+                    ((android.graphics.drawable.AnimatedImageDrawable) drawable).start();
+                }
+            } else {
+                media.setImageBitmap(BitmapFactory.decodeStream(getResources().openRawResource(res)));
+            }
+        } catch (Exception ignored) {
+        }
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(media, new FrameLayout.LayoutParams(-1, -2));
+        if (gif) {
+            TextView badge = text("GIF", 11, 0xFFFFFFFF, true);
+            badge.setPadding(dp(8.0f), dp(3.0f), dp(8.0f), dp(3.0f));
+            badge.setBackground(surface(0x66000000, 10, 0));
+            FrameLayout.LayoutParams badgeParams = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+            badgeParams.setMargins(dp(10.0f), dp(10.0f), 0, 0);
+            frame.addView(badge, badgeParams);
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(10.0f);
+        card.addView(frame, params);
+    }
+
+    /** Репост: подпись «Репост» и вложенная карточка исходной записи. */
+    private void addRepost(LinearLayout card, JSONObject original) {
+        TextView label = text("Репост", 12, muted(), true);
+        Drawable icon = getDrawable(R.drawable.ic_repost).mutate();
+        icon.setTint(muted());
+        icon.setBounds(0, 0, dp(14.0f), dp(14.0f));
+        label.setCompoundDrawablesRelative(icon, null, null, null);
+        label.setCompoundDrawablePadding(dp(5.0f));
+        label.setPadding(0, dp(10.0f), 0, dp(6.0f));
+        card.addView(label);
+        LinearLayout inner = column();
+        inner.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(12.0f));
+        inner.setBackground(surface(container(), 14, surfaceOutline()));
+        final String author = original.optString("author");
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(26.0f), dp(26.0f));
+        avatarParams.setMarginEnd(dp(8.0f));
+        head.addView(chatAvatar(author), avatarParams);
+        head.addView(text("@" + author, 13, ink(), true));
+        head.setOnClickListener(v -> showUserProfile(author));
+        inner.addView(head);
+        TextView body = text(original.optString("text"), 14, ink(), false);
+        body.setPadding(0, dp(6.0f), 0, 0);
+        inner.addView(body);
+        if ("demo".equals(original.optString("photo"))) {
+            addDemoImage(inner, R.raw.demo_photo, false);
+        }
+        card.addView(inner, new LinearLayout.LayoutParams(-1, -2));
     }
 
     // ---- Тестовый видео-пост (видео из ресурсов приложения; настоящие видео в постах — когда будет сервер на VPS) ----
