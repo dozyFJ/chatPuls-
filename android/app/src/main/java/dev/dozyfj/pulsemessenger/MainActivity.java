@@ -2735,14 +2735,28 @@ public final class MainActivity extends Activity {
         List<String> peers = this.store.chats(owner());
         for (int i = 0; i < peers.size() && i < 30; i++) {
             final String name = peers.get(i);
-            View bubble = storyBubble(chatAvatar(name), name, false);
+            // Тестовые собеседники (*_test) показываются с историей — как в Instagram.
+            final boolean demoStory = demoFeed() && name.endsWith("_test");
+            View bubble = storyBubble(chatAvatar(name), name, demoStory);
             bubble.setTag(name);
-            bubble.setContentDescription("Открыть чат " + name);
+            bubble.setContentDescription(demoStory ? "История " + name : "Профиль " + name);
             bubble.setOnClickListener(v -> {
+                hideFeedDrawer();
+                if (demoStory) {
+                    int res = name.startsWith("max") ? R.raw.demo_photo : R.raw.demo_story;
+                    Bitmap image = BitmapFactory.decodeStream(getResources().openRawResource(res));
+                    showStoryViewer(image, name, (Math.abs(name.hashCode()) % 50 + 5) + " мин назад · тест", 5000L);
+                } else {
+                    // Без истории круг открывает профиль, а не чат (написать можно из профиля, долгое нажатие — сразу чат).
+                    showUserProfile(name);
+                }
+            });
+            bubble.setOnLongClickListener(v -> {
                 hideFeedDrawer();
                 this.peer = name;
                 this.page = 0;
                 render();
+                return true;
             });
             row.addView(bubble);
         }
