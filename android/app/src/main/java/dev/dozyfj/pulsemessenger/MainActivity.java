@@ -188,6 +188,9 @@ public final class MainActivity extends Activity {
     private TextView brandText;
     private FrameLayout headerAvatar;
     private ImageView pageMenuButton;
+    private FrameLayout shellRoot;
+    private FrameLayout peerPanel; // правая панель профиля собеседника (свайп влево в чате)
+    private boolean watchPeerPanel;
     private FrameLayout headerPeerAvatar;
     private String profileReturnPeer; // из какого чата открыли профиль — туда же вернёт «Назад»
     // Нижний док: 5 разделов. Контакты и архив — в меню-бургере,
@@ -525,6 +528,10 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (this.peerPanel != null) {
+            closePeerPanel();
+            return;
+        }
         if (this.selectMode && this.peer != null) {
             exitSelection();
             return;
@@ -811,6 +818,7 @@ public final class MainActivity extends Activity {
         FrameLayout frameLayout = new FrameLayout(this);
         frameLayout.addView(column, new FrameLayout.LayoutParams(-1, -1));
         setContentView(frameLayout);
+        this.shellRoot = frameLayout;
         if (Build.VERSION.SDK_INT >= 29) {
             frameLayout.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> view.setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, dp(24.0f), Math.min(bottom - top, dp(200.0f))))));
         }
@@ -1118,7 +1126,7 @@ public final class MainActivity extends Activity {
                 this.tabSwipeHandled = false;
                 this.swipeX = event.getRawX();
                 this.swipeY = event.getRawY();
-                this.canPullRefresh = !this.feedOpen && !this.waitingForRefresh
+                this.canPullRefresh = !this.feedOpen && !this.waitingForRefresh && this.peerPanel == null
                         && (isMainPage() || this.peer != null)
                         && containsTouch(this.scroll, event) && !this.scroll.canScrollVertically(1)
                         && !containsTouch(this.alphabetRail, event) && !containsTouch(this.createButton, event)
@@ -1150,6 +1158,8 @@ public final class MainActivity extends Activity {
                 }
                 this.watchTabSwipe = !this.feedOpen && !this.watchDrawerSwipe && this.peer == null
                         && !containsTouch(this.alphabetRail, event) && (this.mainBodySwipe || onHeaderTabs);
+                // В чате свайп справа налево открывает правую панель с профилем собеседника.
+                this.watchPeerPanel = this.peer != null && !this.feedOpen && this.peerPanel == null && !this.selectMode && containsTouch(this.scroll, event);
                 break;
             }
             case MotionEvent.ACTION_UP:
@@ -1190,6 +1200,24 @@ public final class MainActivity extends Activity {
                     }
                     if (finished || (sideways > dp(18.0f) && sideways > Math.abs(lift))) {
                         this.canPullRefresh = false;
+                    }
+                }
+                if (this.watchPeerPanel) {
+                    float px = event.getRawX() - this.swipeX;
+                    float py = Math.abs(event.getRawY() - this.swipeY);
+                    if (py > dp(20.0f) && py > Math.abs(px)) {
+                        this.watchPeerPanel = false;
+                    } else if (px <= -dp(60.0f) && Math.abs(px) > py * 1.5f) {
+                        this.watchPeerPanel = false;
+                        MotionEvent cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                        openPeerPanel();
+                        return true;
+                    }
+                    if (finished) {
+                        this.watchPeerPanel = false;
                     }
                 }
                 if (this.watchTabSwipe || this.watchDrawerSwipe) {
@@ -1457,6 +1485,9 @@ public final class MainActivity extends Activity {
         if (this.peer == null) {
             this.selectMode = false;
             this.selected.clear();
+            if (this.peerPanel != null) {
+                closePeerPanel();
+            }
         }
         if (this.openProfile == null && this.peer == null) {
             this.profileReturnPeer = null;
@@ -7552,6 +7583,183 @@ public final class MainActivity extends Activity {
             }
 
         });
+    }
+
+    /** Правая панель (как сайдбар): обложка, большое фото, @chatId и действия с собеседником. Открывается свайпом влево в чате. */
+    private void openPeerProfilePanelContent(LinearLayout panel, final String name) {
+        FrameLayout top = new FrameLayout(this);
+        final ImageView cover = new ImageView(this);
+        cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        cover.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{primaryContainer(), surfaceColor()}));
+        top.addView(cover, new FrameLayout.LayoutParams(-1, dp(150.0f)));
+        TextView close = text("", 14, ink(), true);
+        iconOnly(close, R.drawable.ic_close, 20, ink());
+        close.setBackground(surface(containerHigh(), 18, 0));
+        close.setOnClickListener(v -> closePeerPanel());
+        FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(dp(36.0f), dp(36.0f), Gravity.TOP | Gravity.END);
+        closeParams.setMargins(0, dp(12.0f), dp(12.0f), 0);
+        top.addView(close, closeParams);
+        final FrameLayout avatar = chatAvatar(name);
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setStroke(dp(4.0f), surfaceColor());
+        avatar.setForeground(ring);
+        FrameLayout.LayoutParams avatarParams = new FrameLayout.LayoutParams(dp(112.0f), dp(112.0f), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        top.addView(avatar, avatarParams);
+        top.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams topParams = new LinearLayout.LayoutParams(-1, dp(206.0f));
+        panel.addView(top, topParams);
+        // Обложка 150dp сверху, фото 112dp внизу контейнера 206dp — «сидит» на нижнем крае обложки.
+        applyPeerProfile(name, cover, avatar);
+        TextView title = text("@" + name, 22, ink(), true);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), 0);
+        panel.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        String state = this.store.isBlocked(owner(), name) ? "Заблокирован на этом устройстве" : this.store.isArchived(owner(), name) ? "Чат в архиве" : "Личный чат · сквозное шифрование";
+        TextView sub = text(state, 13, muted(), false);
+        sub.setGravity(Gravity.CENTER);
+        sub.setPadding(dp(12.0f), dp(2.0f), dp(12.0f), dp(14.0f));
+        panel.addView(sub, new LinearLayout.LayoutParams(-1, -2));
+        // Быстрые действия: три круглые кнопки.
+        LinearLayout quick = new LinearLayout(this);
+        quick.setGravity(Gravity.CENTER);
+        Object[][] actions = {{"Написать", R.drawable.ic_send}, {"Позвонить", R.drawable.ic_audio_call}, {"Профиль", R.drawable.ic_person}};
+        for (Object[] action : actions) {
+            final String label = (String) action[0];
+            LinearLayout cell = column();
+            cell.setGravity(Gravity.CENTER_HORIZONTAL);
+            FrameLayout circle = new FrameLayout(this);
+            circle.setBackground(accentPill(26));
+            ImageView icon = new ImageView(this);
+            icon.setImageResource((Integer) action[1]);
+            icon.setImageTintList(ColorStateList.valueOf(onAccent()));
+            circle.addView(icon, new FrameLayout.LayoutParams(dp(22.0f), dp(22.0f), Gravity.CENTER));
+            cell.addView(circle, new LinearLayout.LayoutParams(dp(52.0f), dp(52.0f)));
+            TextView caption = text(label, 12, ink(), false);
+            caption.setPadding(0, dp(6.0f), 0, 0);
+            cell.addView(caption);
+            pop(cell, 0.92f);
+            cell.setOnClickListener(v -> {
+                closePeerPanel();
+                if (label.equals("Позвонить")) {
+                    this.calls.call(name);
+                } else if (label.equals("Профиль")) {
+                    openPeerProfile();
+                }
+            });
+            quick.addView(cell, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        }
+        panel.addView(quick, new LinearLayout.LayoutParams(-1, -2));
+        // Список действий.
+        LinearLayout list = column();
+        list.setBackground(card());
+        list.setClipToOutline(true);
+        LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1, -2);
+        listParams.setMargins(dp(14.0f), dp(18.0f), dp(14.0f), dp(24.0f));
+        panel.addView(list, listParams);
+        final boolean archived = this.store.isArchived(owner(), name);
+        final boolean blocked = this.store.isBlocked(owner(), name);
+        Object[][] rows = {
+                {"Фото чата", R.drawable.ic_image, false},
+                {archived ? "Вернуть из архива" : "В архив", R.drawable.ic_archive, false},
+                {blocked ? "Разблокировать" : "Заблокировать", R.drawable.ic_block, !blocked},
+                {"Удалить чат", R.drawable.ic_delete, true}};
+        int danger = this.dark ? 0xFFFFB4AB : 0xFFBA1A1A;
+        for (Object[] item : rows) {
+            final String label = (String) item[0];
+            int color = (Boolean) item[2] ? danger : ink();
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16.0f), 0, dp(16.0f), 0);
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), null, new ColorDrawable(0xFFFFFFFF)));
+            ImageView icon = new ImageView(this);
+            icon.setImageResource((Integer) item[1]);
+            icon.setImageTintList(ColorStateList.valueOf(color));
+            row.addView(icon, new LinearLayout.LayoutParams(dp(20.0f), dp(20.0f)));
+            TextView caption = text(label, 15, color, false);
+            caption.setPadding(dp(14.0f), 0, 0, 0);
+            row.addView(caption, new LinearLayout.LayoutParams(0, -2, 1.0f));
+            row.setOnClickListener(v -> {
+                closePeerPanel();
+                String currentOwner = owner();
+                switch (label) {
+                    case "Фото чата":
+                        pickProfilePhoto(chatAvatarKey(name));
+                        break;
+                    case "В архив":
+                    case "Вернуть из архива":
+                        this.store.setArchived(currentOwner, name, !archived);
+                        Toast.makeText(this, archived ? "Чат возвращён из архива" : "Чат в архиве", Toast.LENGTH_SHORT).show();
+                        break;
+                    case "Заблокировать":
+                    case "Разблокировать":
+                        this.store.setBlocked(currentOwner, name, !blocked);
+                        Toast.makeText(this, blocked ? "Контакт разблокирован" : "Контакт заблокирован на этом устройстве", Toast.LENGTH_SHORT).show();
+                        break;
+                    default:
+                        confirmDeleteChat(name);
+                        break;
+                }
+            });
+            list.addView(row, new LinearLayout.LayoutParams(-1, dp(50.0f)));
+        }
+    }
+
+    private void openPeerPanel() {
+        if (this.peer == null || this.shellRoot == null || this.peerPanel != null) {
+            return;
+        }
+        final FrameLayout overlay = new FrameLayout(this);
+        final View scrim = new View(this);
+        scrim.setBackgroundColor(0x66000000);
+        scrim.setAlpha(0f);
+        scrim.setOnClickListener(v -> closePeerPanel());
+        overlay.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout panel = column();
+        ScrollView scroller = new ScrollView(this);
+        scroller.setBackgroundColor(surfaceColor());
+        scroller.setElevation(dp(12.0f));
+        scroller.setFitsSystemWindows(true);
+        scroller.addView(panel, new FrameLayout.LayoutParams(-1, -2));
+        int width = Math.round(getResources().getDisplayMetrics().widthPixels * 0.86f);
+        overlay.addView(scroller, new FrameLayout.LayoutParams(width, -1, Gravity.END));
+        openPeerProfilePanelContent(panel, this.peer);
+        // Свайп вправо по панели — закрыть.
+        final float[] start = new float[2];
+        scroller.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                start[0] = e.getRawX();
+                start[1] = e.getRawY();
+            } else if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                float dx = e.getRawX() - start[0];
+                if (dx > dp(70.0f) && dx > Math.abs(e.getRawY() - start[1]) * 1.5f) {
+                    closePeerPanel();
+                    return true;
+                }
+            }
+            return false;
+        });
+        this.peerPanel = overlay;
+        this.shellRoot.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+        scroller.setTranslationX(width);
+        scroller.animate().translationX(0f).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+        scrim.animate().alpha(1f).setDuration(240).start();
+    }
+
+    private void closePeerPanel() {
+        final FrameLayout overlay = this.peerPanel;
+        if (overlay == null) {
+            return;
+        }
+        this.peerPanel = null;
+        View scrim = overlay.getChildAt(0);
+        View sheet = overlay.getChildAt(1);
+        scrim.animate().alpha(0f).setDuration(200).start();
+        sheet.animate().translationX(sheet.getWidth()).setDuration(200).withEndAction(() -> {
+            if (overlay.getParent() instanceof FrameLayout) {
+                ((FrameLayout) overlay.getParent()).removeView(overlay);
+            }
+        }).start();
     }
 
     /** «⋯» в шапке раздела: опции текущей страницы. */
