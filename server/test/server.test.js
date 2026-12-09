@@ -345,3 +345,28 @@ test('reactions and comments on wall and community posts', async () => {
     await f.cleanup();
   }
 });
+
+test('posts with images: hasImage in feeds, image via /v1/media', async () => {
+  const f = await fixture();
+  const base = await f.start();
+  try {
+    const register = username => request(base, '/v1/register', { method: 'POST', data: { username, password: 'password-123' } });
+    const alice = (await register('alice')).body.token;
+    const bob = (await register('bob')).body.token;
+    const image = Buffer.from('GIF89a-test').toString('base64');
+    const post = await request(base, '/v1/posts', { method: 'POST', token: alice, data: { text: '', image, audience: 'all' } });
+    assert.equal(post.status, 200);
+    assert.equal(post.body.hasImage, true);
+    assert.equal(post.body.image, undefined);
+    assert.equal((await request(base, '/v1/posts', { method: 'POST', token: alice, data: { text: '', audience: 'all' } })).status, 400);
+    assert.equal((await request(base, `/v1/media?kind=post&id=${post.body.id}`, { token: bob })).status, 404);
+    await request(base, '/v1/follow', { method: 'POST', token: bob, data: { name: 'alice', follow: true } });
+    const feed = (await request(base, '/v1/feed', { token: bob })).body.posts;
+    assert.equal(feed[0].hasImage, true);
+    assert.equal(feed[0].image, undefined);
+    assert.equal((await request(base, `/v1/media?kind=post&id=${post.body.id}`, { token: bob })).body.image, image);
+  } finally {
+    await f.stop();
+    await f.cleanup();
+  }
+});

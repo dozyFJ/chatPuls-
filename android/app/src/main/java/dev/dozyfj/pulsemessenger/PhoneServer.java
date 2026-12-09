@@ -158,7 +158,7 @@ final class PhoneServer implements AutoCloseable {
                 }
                 String path = uri.getPath();
                 boolean voice = request[0].equals("POST") && path.equals("/v1/voice");
-                boolean largeBody = request[0].equals("POST") && (path.equals("/v1/profile") || path.equals("/v1/stories"));
+                boolean largeBody = request[0].equals("POST") && (path.equals("/v1/profile") || path.equals("/v1/stories") || path.equals("/v1/posts") || path.equals("/v1/communities/posts"));
                 if (length > (largeBody ? 600000 : voice ? 100000 : 16384)) {
                     throw new PhoneServerStore.Failure(413);
                 }

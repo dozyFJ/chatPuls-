@@ -129,6 +129,11 @@ export async function createServer({ file, adminToken }) {
   // ---- «Пульс дружбы»: подписки, друзья, близкие, профили, стена, истории ----
   const audiences = ['all', 'friends', 'close'];
   const base64Pattern = /^[A-Za-z0-9+/]*={0,2}$/;
+  // Фото/GIF в записях: необязательное поле image (base64, до 500 000 символов). В лентах отдаём только hasImage,
+  // саму картинку — отдельно через GET /v1/media, чтобы ленты оставались лёгкими.
+  const postImage = value => value === undefined || value === null || value === '' ? null
+    : (typeof value === 'string' && value.length <= 500_000 && base64Pattern.test(value) ? value : false);
+  const light = ({ image, ...rest }) => ({ ...rest, hasImage: Boolean(image) });
   const pulseWindow = 14 * day;
   const storyLifetime = day;
   const follows = (a, b) => Boolean(state.follows[a]?.[b]);
@@ -235,17 +240,18 @@ export async function createServer({ file, adminToken }) {
     }
     // Публикации в сообществах: писать могут участники, лента — из сообществ, где я участник.
     if (method === 'POST' && path === '/v1/communities/posts') {
-      const input = await json(req, res);
+      const input = await json(req, res, 600_000);
       if (!input) return;
       const text = typeof input.text === 'string' ? input.text.trim() : '';
-      if (!Number.isInteger(input.id) || !text || text.length > 2000) return reply(res, 400, { error: 'invalid post' });
+      const image = postImage(input.image);
+      if (!Number.isInteger(input.id) || image === false || (!text && !image) || text.length > 2000) return reply(res, 400, { error: 'invalid post' });
       const result = await change(next => {
         const community = next.communities.find(c => c.id === input.id);
         if (!community) return { code: 404, body: { error: 'not found' } };
         if (!community.members.includes(user)) return { code: 403, body: { error: 'members only' } };
-        const post = { id: next.nextCommunityPost++, community: community.id, author: user, text, time: Date.now() };
+        const post = { id: next.nextCommunityPost++, community: community.id, author: user, text, time: Date.now(), ...(image ? { image } : {}) };
         next.communityPosts.push(post);
-        return { code: 200, body: { ...post, communityName: community.name, category: community.category } };
+        return { code: 200, body: { ...light(post), communityName: community.name, category: community.category } };
       });
       return reply(res, result.code, result.body);
     }
@@ -269,6 +275,15 @@ export async function createServer({ file, adminToken }) {
       for (const value of Object.values(map)) counts[value] = (counts[value] || 0) + 1;
       return { id, counts, mine: map[user] || null, comments: state.comments.filter(c => c.kind === kind && c.target === id).length };
     };
+    if (method === 'GET' && path === '/v1/media') {
+      const kind = url.searchParams.get('kind');
+      const id = Number(url.searchParams.get('id'));
+      if (!['post', 'cpost'].includes(kind) || !Number.isInteger(id)) return reply(res, 400, { error: 'invalid request' });
+      if (!canSeeTarget(kind, id)) return reply(res, 404, { error: 'not found' });
+      const item = (kind === 'post' ? state.posts : state.communityPosts).find(p => p.id === id);
+      if (!item || !item.image) return reply(res, 404, { error: 'no image' });
+      return reply(res, 200, { image: item.image });
+    }
     if (method === 'GET' && path === '/v1/reactions') {
       const kind = url.searchParams.get('kind');
       const ids = (url.searchParams.get('ids') || '').split(',').filter(Boolean).slice(0, 100).map(Number);
@@ -317,7 +332,7 @@ export async function createServer({ file, adminToken }) {
       const mineIds = new Set(state.communities.filter(c => c.members.includes(user)).map(c => c.id));
       const byId = new Map(state.communities.map(c => [c.id, c]));
       const posts = state.communityPosts.filter(p => mineIds.has(p.community)).sort((a, b) => b.id - a.id).slice(0, 50)
-        .map(p => ({ ...p, communityName: byId.get(p.community).name, category: byId.get(p.community).category }));
+        .map(p => ({ ...light(p), communityName: byId.get(p.community).name, category: byId.get(p.community).category }));
       return reply(res, 200, { posts });
     }
     if (method === 'POST' && path === '/v1/communities/join') {
@@ -380,17 +395,18 @@ export async function createServer({ file, adminToken }) {
       return reply(res, 200, { ok: true });
     }
     if (method === 'POST' && path === '/v1/posts') {
-      const input = await json(req, res);
+      const input = await json(req, res, 600_000);
       if (!input) return;
       const text = typeof input.text === 'string' ? input.text.trim() : '';
       const audience = input.audience || 'all';
-      if (!text || text.length > 2000 || !audiences.includes(audience)) return reply(res, 400, { error: 'invalid post' });
+      const image = postImage(input.image);
+      if (image === false || (!text && !image) || text.length > 2000 || !audiences.includes(audience)) return reply(res, 400, { error: 'invalid post' });
       const post = await change(next => {
-        const item = { id: next.nextPost++, author: user, text, audience, time: Date.now() };
+        const item = { id: next.nextPost++, author: user, text, audience, time: Date.now(), ...(image ? { image } : {}) };
         next.posts.push(item);
         return item;
       });
-      return reply(res, 200, post);
+      return reply(res, 200, light(post));
     }
     if (method === 'POST' && path === '/v1/posts/delete') {
       const input = await json(req, res);
@@ -405,13 +421,13 @@ export async function createServer({ file, adminToken }) {
     }
     if (method === 'GET' && path === '/v1/posts') {
       const name = normalized(url.searchParams.get('name') || user);
-      const posts = state.posts.filter(p => p.author === name && canSee(user, name, p.audience)).slice(-100).reverse();
+      const posts = state.posts.filter(p => p.author === name && canSee(user, name, p.audience)).slice(-100).reverse().map(light);
       return reply(res, 200, { posts });
     }
     if (method === 'GET' && path === '/v1/feed') {
       const posts = state.posts.filter(p => !Object.hasOwn(state.banned, p.author)
         && (p.author === user || follows(user, p.author)) && canSee(user, p.author, p.audience)).slice(-100).reverse()
-        .map(p => ({ ...p, ...{ level: relation(user, p.author).level } }));
+        .map(p => ({ ...light(p), level: relation(user, p.author).level }));
       return reply(res, 200, { posts });
     }
     if (method === 'POST' && path === '/v1/stories') {

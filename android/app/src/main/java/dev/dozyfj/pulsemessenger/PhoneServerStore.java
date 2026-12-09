@@ -23,7 +23,7 @@ final class PhoneServerStore extends SQLiteOpenHelper {
     private final Context context;
 
     PhoneServerStore(Context context) {
-        super(context.getApplicationContext(), "pulse-host.db", null, 9);
+        super(context.getApplicationContext(), "pulse-host.db", null, 10);
         this.context = context.getApplicationContext();
     }
 
@@ -39,6 +39,25 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         createCommunityTables(db);
         createCommunityPostsTable(db);
         createReactionTables(db);
+        addPostImageColumns(db);
+    }
+
+    /** Фото/GIF в записях (версия 10): колонка image у записей стены и сообществ. */
+    private static void addPostImageColumns(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE posts ADD COLUMN image TEXT");
+        db.execSQL("ALTER TABLE community_posts ADD COLUMN image TEXT");
+    }
+
+    /** null — картинки нет; "" — неверная картинка. */
+    private static String postImage(JSONObject input) {
+        Object value = input.opt("image");
+        if (value == null || value == JSONObject.NULL || "".equals(value)) {
+            return null;
+        }
+        if (!(value instanceof String) || ((String) value).length() > 500000 || !isBase64((String) value)) {
+            return "";
+        }
+        return (String) value;
     }
 
     private static void createReactionTables(SQLiteDatabase db) {
@@ -81,11 +100,11 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX IF NOT EXISTS community_posts_community ON community_posts(community, id)");
     }
 
-    private static final String COMMUNITY_POST_SELECT = "SELECT p.id, p.community, p.author, p.body, p.created, c.name, c.category FROM community_posts p JOIN communities c ON c.id = p.community ";
+    private static final String COMMUNITY_POST_SELECT = "SELECT p.id, p.community, p.author, p.body, p.created, c.name, c.category, p.image IS NOT NULL FROM community_posts p JOIN communities c ON c.id = p.community ";
 
     private static JSONObject communityPost(Cursor c) throws Exception {
         return new JSONObject().put("id", c.getLong(0)).put("community", c.getLong(1)).put("author", c.getString(2)).put("text", c.getString(3))
-                .put("time", c.getLong(4)).put("communityName", c.getString(5)).put("category", c.getInt(6));
+                .put("time", c.getLong(4)).put("communityName", c.getString(5)).put("category", c.getInt(6)).put("hasImage", c.getInt(7) != 0);
     }
 
     private static void createCommunityTables(SQLiteDatabase db) {
@@ -184,6 +203,9 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 9) {
             createReactionTables(db);
+        }
+        if (oldVersion < 10) {
+            addPostImageColumns(db);
         }
     }
 
@@ -820,7 +842,8 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         if (method.equals("POST") && path.equals("/v1/communities/posts")) {
             Object rawId = input.opt("id");
             String text = input.optString("text", "").trim();
-            if (!(rawId instanceof Integer || rawId instanceof Long) || text.isEmpty() || text.length() > 2000) {
+            String image = postImage(input);
+            if (!(rawId instanceof Integer || rawId instanceof Long) || "".equals(image) || (text.isEmpty() && image == null) || text.length() > 2000) {
                 throw new Failure(400);
             }
             long id = ((Number) rawId).longValue();
@@ -835,10 +858,29 @@ final class PhoneServerStore extends SQLiteOpenHelper {
             values.put("author", user);
             values.put("body", text);
             values.put("created", System.currentTimeMillis());
+            if (image != null) {
+                values.put("image", image);
+            }
             long postId = db.insertOrThrow("community_posts", null, values);
             try (Cursor c = db.rawQuery(COMMUNITY_POST_SELECT + "WHERE p.id = ?", new String[]{Long.toString(postId)})) {
                 c.moveToFirst();
                 return communityPost(c);
+            }
+        }
+        if (method.equals("GET") && path.equals("/v1/media")) {
+            String kind = params.getOrDefault("kind", "");
+            String raw = params.getOrDefault("id", "");
+            if ((!kind.equals("post") && !kind.equals("cpost")) || !raw.matches("[0-9]{1,15}")) {
+                throw new Failure(400);
+            }
+            if (!canSeeTarget(db, user, kind, Long.parseLong(raw))) {
+                throw new Failure(404);
+            }
+            try (Cursor c = db.rawQuery("SELECT image FROM " + (kind.equals("post") ? "posts" : "community_posts") + " WHERE id = ?", new String[]{raw})) {
+                if (!c.moveToFirst() || c.isNull(0)) {
+                    throw new Failure(404);
+                }
+                return new JSONObject().put("image", c.getString(0));
             }
         }
         if (method.equals("GET") && path.equals("/v1/reactions")) {
@@ -1074,7 +1116,8 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         if (method.equals("POST") && path.equals("/v1/posts")) {
             String text = input.optString("text", "").trim();
             String audience = input.optString("audience", "all");
-            if (text.isEmpty() || text.length() > 2000 || !isAudience(audience)) {
+            String image = postImage(input);
+            if ("".equals(image) || (text.isEmpty() && image == null) || text.length() > 2000 || !isAudience(audience)) {
                 throw new Failure(400);
             }
             ContentValues values = new ContentValues();
@@ -1082,8 +1125,11 @@ final class PhoneServerStore extends SQLiteOpenHelper {
             values.put("text", text);
             values.put("audience", audience);
             values.put("created", System.currentTimeMillis());
+            if (image != null) {
+                values.put("image", image);
+            }
             long id = db.insertOrThrow("posts", null, values);
-            return new JSONObject().put("id", id).put("author", user).put("text", text).put("audience", audience).put("time", values.getAsLong("created"));
+            return new JSONObject().put("id", id).put("author", user).put("text", text).put("audience", audience).put("time", values.getAsLong("created")).put("hasImage", image != null);
         }
         if (method.equals("POST") && path.equals("/v1/posts/delete")) {
             if (db.delete("posts", "id = ? AND author = ?", new String[]{Long.toString(input.optLong("id", -1)), user}) == 0) {
@@ -1095,14 +1141,14 @@ final class PhoneServerStore extends SQLiteOpenHelper {
             boolean feed = path.equals("/v1/feed");
             String name = params.getOrDefault("name", user).trim().toLowerCase(Locale.ROOT);
             String sql = feed
-                    ? "SELECT id, author, text, audience, created FROM posts p WHERE (author = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower = ? AND f.target = p.author)) AND NOT EXISTS (SELECT 1 FROM banned b WHERE b.name = p.author) ORDER BY id DESC LIMIT 300"
-                    : "SELECT id, author, text, audience, created FROM posts WHERE author = ? AND ? != '' ORDER BY id DESC LIMIT 300";
+                    ? "SELECT id, author, text, audience, created, image IS NOT NULL FROM posts p WHERE (author = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower = ? AND f.target = p.author)) AND NOT EXISTS (SELECT 1 FROM banned b WHERE b.name = p.author) ORDER BY id DESC LIMIT 300"
+                    : "SELECT id, author, text, audience, created, image IS NOT NULL FROM posts WHERE author = ? AND ? != '' ORDER BY id DESC LIMIT 300";
             JSONArray posts = new JSONArray();
             try (Cursor c = db.rawQuery(sql, new String[]{feed ? user : name, user})) {
                 while (c.moveToNext() && posts.length() < 100) {
                     if (canSee(db, user, c.getString(1), c.getString(3))) {
                         posts.put(new JSONObject().put("id", c.getLong(0)).put("author", c.getString(1)).put("text", c.getString(2))
-                                .put("audience", c.getString(3)).put("time", c.getLong(4)).put("level", relation(db, user, c.getString(1)).getString("level")));
+                                .put("audience", c.getString(3)).put("time", c.getLong(4)).put("hasImage", c.getInt(5) != 0).put("level", relation(db, user, c.getString(1)).getString("level")));
                     }
                 }
             }

@@ -3901,7 +3901,13 @@ public final class MainActivity extends Activity {
             card.addView(head);
             TextView body = text(post.optString("text"), 15, ink(), false);
             body.setPadding(0, dp(10.0f), 0, 0);
+            if (post.optString("text").isEmpty()) {
+                body.setVisibility(View.GONE);
+            }
             card.addView(body);
+            if (post.optBoolean("hasImage")) {
+                addPostMedia(card, "post", id);
+            }
             footers.put(id, postFooter(card, "post", id));
             if (mine) {
                 card.setOnLongClickListener(v -> {
@@ -3938,6 +3944,7 @@ public final class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
         rowParams.topMargin = dp(8.0f);
+        addMediaPicker(card);
         card.addView(row, rowParams);
         int selected = Math.max(0, java.util.Arrays.asList(AUDIENCES).indexOf(this.wallAudience));
         final TextView audience = text("Видно: " + AUDIENCE_LABELS[selected] + " ▾", 13, accent(), true);
@@ -3951,12 +3958,17 @@ public final class MainActivity extends Activity {
         row.addView(publish, new LinearLayout.LayoutParams(-2, dp(42.0f)));
         publish.setOnClickListener(v -> {
             String value = input.getText().toString().trim();
-            if (value.isEmpty()) {
+            if (value.isEmpty() && this.pendingMedia == null) {
                 return;
             }
             publish.setEnabled(false);
             try {
-                serverCall("/v1/posts", new JSONObject().put("text", value).put("audience", this.wallAudience), result -> {
+                JSONObject body = new JSONObject().put("text", value).put("audience", this.wallAudience);
+                if (this.pendingMedia != null) {
+                    body.put("image", this.pendingMedia);
+                }
+                serverCall("/v1/posts", body, result -> {
+                    this.pendingMedia = null;
                     sheet.dismiss();
                     render();
                 }, () -> {
@@ -4078,14 +4090,153 @@ public final class MainActivity extends Activity {
         card.addView(head);
         TextView body = text(post.optString("text"), 15, ink(), false);
         body.setPadding(0, dp(10.0f), 0, 0);
+        if (post.optString("text").isEmpty()) {
+            body.setVisibility(View.GONE);
+        }
         card.addView(body);
         long id = post.optLong("id");
+        if (post.optBoolean("hasImage")) {
+            addPostMedia(card, "cpost", id);
+        }
         LinearLayout footer = postFooter(card, "cpost", id);
         if (id > 0) {
             java.util.Map<Long, LinearLayout> one = new java.util.HashMap<>();
             one.put(id, footer);
             loadReactions("cpost", one);
         }
+    }
+
+    // ---- Фото и GIF в записях ----
+    private static final int POST_MEDIA_PICKER = 47;
+    private String pendingMedia; // base64 выбранного фото/GIF для новой записи
+    private ImageView pendingPreview;
+    private TextView pendingLabel;
+
+    /** Кнопка «Фото / GIF» и превью в окне новой записи. */
+    private void addMediaPicker(LinearLayout parent) {
+        this.pendingMedia = null;
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView pick = text("Фото / GIF", 14, accent(), true);
+        Drawable icon = getDrawable(R.drawable.ic_image).mutate();
+        icon.setTint(accent());
+        icon.setBounds(0, 0, dp(18.0f), dp(18.0f));
+        pick.setCompoundDrawablesRelative(icon, null, null, null);
+        pick.setCompoundDrawablePadding(dp(6.0f));
+        pick.setPadding(dp(4.0f), dp(10.0f), dp(12.0f), dp(10.0f));
+        pick.setOnClickListener(v -> {
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.setType("image/*");
+            try {
+                startActivityForResult(picker, POST_MEDIA_PICKER);
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(this, "Нет приложения для выбора фото", Toast.LENGTH_SHORT).show();
+            }
+        });
+        row.addView(pick);
+        this.pendingLabel = text("", 12, muted(), false);
+        row.addView(this.pendingLabel, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        this.pendingPreview = new ImageView(this);
+        this.pendingPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        this.pendingPreview.setBackground(surface(secondaryContainer(), 14, 0));
+        this.pendingPreview.setClipToOutline(true);
+        this.pendingPreview.setVisibility(View.GONE);
+        this.pendingPreview.setOnClickListener(v -> {
+            this.pendingMedia = null;
+            this.pendingPreview.setVisibility(View.GONE);
+            this.pendingLabel.setText("");
+        });
+        parent.addView(this.pendingPreview, new LinearLayout.LayoutParams(-1, dp(160.0f)));
+    }
+
+    /** Читает выбранное фото/GIF в фоне: GIF до ~350 КБ — как есть (анимация), иначе — JPEG под лимит. */
+    private void loadPendingMedia(final Uri uri) {
+        if (this.pendingLabel != null) {
+            this.pendingLabel.setText("Загрузка…");
+        }
+        this.worker.execute(() -> {
+            String encoded = null;
+            boolean gif = false;
+            Bitmap preview = null;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                byte[] chunk = new byte[16384];
+                int read;
+                while (in != null && (read = in.read(chunk)) > 0 && buffer.size() < 12_000_000) {
+                    buffer.write(chunk, 0, read);
+                }
+                byte[] bytes = buffer.toByteArray();
+                gif = bytes.length > 4 && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F';
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inSampleSize = Math.max(1, Math.max(bounds.outWidth, bounds.outHeight) / 1600);
+                preview = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+                if (gif && bytes.length <= 360_000) {
+                    encoded = Base64.encodeToString(bytes, Base64.NO_WRAP);
+                } else if (preview != null) {
+                    gif = false;
+                    encoded = encodeForUpload(preview, 1280, 480_000);
+                }
+            } catch (Exception ignored) {
+            }
+            final String result = encoded;
+            final boolean animated = gif;
+            final Bitmap shown = preview;
+            this.handler.post(() -> {
+                if (result == null || this.pendingPreview == null) {
+                    if (this.pendingLabel != null) {
+                        this.pendingLabel.setText("Не получилось открыть картинку");
+                    }
+                    return;
+                }
+                this.pendingMedia = result;
+                this.pendingPreview.setImageBitmap(shown);
+                this.pendingPreview.setVisibility(View.VISIBLE);
+                this.pendingLabel.setText(animated ? "GIF · нажмите на превью, чтобы убрать" : "Фото · нажмите на превью, чтобы убрать");
+            });
+        });
+    }
+
+    /** Картинка записи: грузится отдельно (/v1/media), GIF анимируется на Android 9+. */
+    private void addPostMedia(LinearLayout card, String kind, long id) {
+        final ImageView media = new ImageView(this);
+        media.setAdjustViewBounds(true);
+        media.setMaxHeight(dp(420.0f));
+        media.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        media.setBackground(surface(secondaryContainer(), 14, 0));
+        media.setClipToOutline(true);
+        media.setMinimumHeight(dp(160.0f));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(10.0f);
+        card.addView(media, params);
+        if (id <= 0) {
+            return;
+        }
+        serverCall("/v1/media?kind=" + kind + "&id=" + id, null, result -> {
+            String encoded = result.optString("image");
+            try {
+                byte[] bytes = Base64.decode(encoded, Base64.DEFAULT);
+                boolean gif = bytes.length > 4 && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F';
+                media.setMinimumHeight(0);
+                if (gif && Build.VERSION.SDK_INT >= 28) {
+                    Drawable drawable = android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)));
+                    media.setImageDrawable(drawable);
+                    if (drawable instanceof android.graphics.drawable.AnimatedImageDrawable) {
+                        ((android.graphics.drawable.AnimatedImageDrawable) drawable).start();
+                    }
+                } else {
+                    Bitmap bitmap = decodeBase64(encoded, "post");
+                    if (bitmap != null) {
+                        media.setImageBitmap(bitmap);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }, null);
     }
 
     // ---- Реакции и комментарии к записям ----
@@ -4298,18 +4449,24 @@ public final class MainActivity extends Activity {
         input.setMaxLines(6);
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2000)});
         panel.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        addMediaPicker(panel);
         Button publish = button("Опубликовать", true);
         LinearLayout.LayoutParams publishParams = new LinearLayout.LayoutParams(-1, -2);
         publishParams.topMargin = dp(10.0f);
         panel.addView(publish, publishParams);
         publish.setOnClickListener(v -> {
             String value = input.getText().toString().trim();
-            if (value.isEmpty()) {
+            if (value.isEmpty() && this.pendingMedia == null) {
                 return;
             }
             publish.setEnabled(false);
             try {
-                serverCall("/v1/communities/posts", new JSONObject().put("id", community.optLong("id")).put("text", value), result -> {
+                JSONObject body = new JSONObject().put("id", community.optLong("id")).put("text", value);
+                if (this.pendingMedia != null) {
+                    body.put("image", this.pendingMedia);
+                }
+                serverCall("/v1/communities/posts", body, result -> {
+                    this.pendingMedia = null;
                     sheet.dismiss();
                     Toast.makeText(this, "Опубликовано в «" + community.optString("name") + "»", Toast.LENGTH_SHORT).show();
                 }, () -> publish.setEnabled(true));
@@ -7432,6 +7589,12 @@ public final class MainActivity extends Activity {
             if (resultCode == -1 && data != null && data.getData() != null && this.page == 1) {
                 showPickedPhoneContact(data.getData());
                 return;
+            }
+            return;
+        }
+        if (requestCode == POST_MEDIA_PICKER) {
+            if (resultCode == -1 && data != null && data.getData() != null) {
+                loadPendingMedia(data.getData());
             }
             return;
         }
