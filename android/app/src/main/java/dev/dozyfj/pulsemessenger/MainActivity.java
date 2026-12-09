@@ -4144,7 +4144,7 @@ public final class MainActivity extends Activity {
             who.addView(text(meta, 12, muted(), false));
             head.addView(who, new LinearLayout.LayoutParams(0, -2, 1.0f));
             card.addView(head);
-            TextView body = text(post.optString("text"), 15, ink(), false);
+            TextView body = mentions(text(post.optString("text"), 15, ink(), false));
             body.setPadding(0, dp(10.0f), 0, 0);
             if (post.optString("text").isEmpty()) {
                 body.setVisibility(View.GONE);
@@ -4443,7 +4443,7 @@ public final class MainActivity extends Activity {
         who.addView(text("@" + post.optString("author") + " · " + DateUtils.getRelativeTimeSpanString(post.optLong("time"), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS), 12, muted(), false));
         head.addView(who, new LinearLayout.LayoutParams(0, -2, 1.0f));
         card.addView(head);
-        TextView body = text(post.optString("text"), 15, ink(), false);
+        TextView body = mentions(text(post.optString("text"), 15, ink(), false));
         body.setPadding(0, dp(10.0f), 0, 0);
         if (post.optString("text").isEmpty()) {
             body.setVisibility(View.GONE);
@@ -5005,7 +5005,7 @@ public final class MainActivity extends Activity {
                 LinearLayout texts = column();
                 texts.addView(text((author.equals(user()) ? "Вы" : "@" + author) + " · "
                         + DateUtils.getRelativeTimeSpanString(c.optLong("time"), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS), 12, muted(), true));
-                texts.addView(text(c.optString("text"), 15, ink(), false));
+                texts.addView(mentions(text(c.optString("text"), 15, ink(), false)));
                 item.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
                 list.addView(item);
             }
@@ -5281,7 +5281,7 @@ public final class MainActivity extends Activity {
             who.addView(text(DateUtils.getRelativeTimeSpanString(time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(), 12, muted(), false));
             head.addView(who, new LinearLayout.LayoutParams(0, -2, 1.0f));
             card.addView(head);
-            TextView body = text(post.optString("text"), 15, ink(), false);
+            TextView body = mentions(text(post.optString("text"), 15, ink(), false));
             body.setPadding(0, dp(10.0f), 0, 0);
             card.addView(body);
             card.setOnLongClickListener(v -> {
@@ -6596,7 +6596,7 @@ public final class MainActivity extends Activity {
                     who.addView(time);
                     texts.addView(who);
                 }
-                TextView body = text(message.optString("text"), 15, ink(), false);
+                TextView body = mentions(text(message.optString("text"), 15, ink(), false));
                 body.setTextIsSelectable(true);
                 texts.addView(body);
                 line.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
@@ -7762,6 +7762,69 @@ public final class MainActivity extends Activity {
         }).start();
     }
 
+    // ---- Упоминания @chatId в тексте: подсвечены акцентом, нажатие открывает профиль ----
+    private static final java.util.regex.Pattern MENTION = java.util.regex.Pattern.compile("(?<![A-Za-z0-9_@])@([a-z0-9_]{3,32})");
+
+    /** Подсвечивает @упоминания. Нажатие по упоминанию — профиль, остальные нажатия уходят родителю (меню, выбор). */
+    private TextView mentions(final TextView view) {
+        CharSequence source = view.getText();
+        java.util.regex.Matcher matcher = MENTION.matcher(source);
+        android.text.SpannableString spannable = null;
+        while (matcher.find()) {
+            if (spannable == null) {
+                spannable = new android.text.SpannableString(source);
+            }
+            spannable.setSpan(new android.text.style.ForegroundColorSpan(accent()), matcher.start(), matcher.end(), 33);
+            spannable.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), matcher.start(), matcher.end(), 33);
+        }
+        if (spannable == null) {
+            return view;
+        }
+        view.setText(spannable);
+        final String text = spannable.toString();
+        final String[] pressed = new String[1];
+        view.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            String hit = mentionAt(view, text, event.getX(), event.getY());
+            if (action == MotionEvent.ACTION_DOWN) {
+                pressed[0] = hit;
+                return hit != null; // не по упоминанию — пусть нажатие получит плашка
+            }
+            if (pressed[0] == null) {
+                return false;
+            }
+            if (action == MotionEvent.ACTION_UP) {
+                String name = pressed[0];
+                pressed[0] = null;
+                if (name.equals(hit)) {
+                    pop(view, 0.98f);
+                    if (this.peer != null) {
+                        this.profileReturnPeer = this.peer; // «Назад» из профиля вернёт в чат
+                    }
+                    showUserProfile(name);
+                }
+            } else if (action == MotionEvent.ACTION_CANCEL) {
+                pressed[0] = null;
+            }
+            return true;
+        });
+        return view;
+    }
+
+    private String mentionAt(TextView view, String text, float x, float y) {
+        if (view.getLayout() == null) {
+            return null;
+        }
+        int offset = view.getOffsetForPosition(x, y);
+        java.util.regex.Matcher matcher = MENTION.matcher(text);
+        while (matcher.find()) {
+            if (offset >= matcher.start() && offset < matcher.end()) {
+                return matcher.group(1);
+            }
+        }
+        return null;
+    }
+
     /** «⋯» в шапке раздела: опции текущей страницы. */
     private void showPageMenu(View anchor) {
         List<Object[]> items = new ArrayList<>();
@@ -8291,7 +8354,7 @@ public final class MainActivity extends Activity {
                     bubble.addView(quote, quoteParams);
                     shown = shown.substring(newline + 1);
                 }
-                TextView body = text(shown, 16, headerInk(), false);
+                TextView body = mentions(text(shown, 16, headerInk(), false));
                 body.setMaxWidth(maxWidth);
                 bubble.addView(body);
                 if (edited.contains(key)) {
