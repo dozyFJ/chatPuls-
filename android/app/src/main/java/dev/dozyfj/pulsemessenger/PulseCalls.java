@@ -499,7 +499,21 @@ final class PulseCalls {
                             return;
                         }
                     }
-                    fail(session, "Сервер звонков не ответил");
+                    // Точная причина вместо общего «не ответил».
+                    if (error instanceof PulseApi.ApiError) {
+                        int code = ((PulseApi.ApiError) error).code;
+                        fail(session, code == 401 ? "Войдите на сервер снова" : code == 403 ? "Аккаунт заблокирован на сервере"
+                                : code == 413 ? "Сервер отклонил звонок: слишком большой запрос" : code == 429 ? "Слишком много попыток, подождите минуту"
+                                : "Сервер звонков вернул ошибку " + code);
+                    } else if (error instanceof java.net.SocketTimeoutException) {
+                        fail(session, "Сервер звонков долго не отвечает. Проверьте, что вы в одной Wi-Fi сети с сервером");
+                    } else if (error instanceof java.net.ConnectException || error instanceof java.net.NoRouteToHostException || error instanceof java.net.UnknownHostException) {
+                        fail(session, "Нет связи с сервером: он выключен или вы в другой сети");
+                    } else if (error instanceof javax.net.ssl.SSLException) {
+                        fail(session, "Сервер сменил сертификат — подключитесь к нему заново по ссылке или через «Найти серверы в Wi-Fi»");
+                    } else {
+                        fail(session, "Сервер звонков не ответил");
+                    }
 
                 });
             }
