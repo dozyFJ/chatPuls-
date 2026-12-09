@@ -229,6 +229,35 @@ public final class MainActivity extends Activity {
     private Button voiceButton;
     private MediaPlayer voicePlayer;
     private MediaRecorder voiceRecorder;
+    // Запись голосового: панель с таймером и живой волной вместо поля ввода (как в Telegram).
+    private LinearLayout recordPanel;
+    private VoiceWaveView recordWave;
+    private TextView recordTimer;
+    private View recordDot;
+    private Button sendButton;
+    private long recordStarted;
+    private android.animation.ObjectAnimator recordPulse;
+    private final Runnable recordTick = new Runnable() {
+        @Override
+        public void run() {
+            MediaRecorder recorder = MainActivity.this.voiceRecorder;
+            if (recorder == null || MainActivity.this.recordWave == null) {
+                return;
+            }
+            float level = 0f;
+            try {
+                // Громкость в логарифмической шкале, чтобы тихая речь тоже была видна.
+                int amplitude = recorder.getMaxAmplitude();
+                level = amplitude <= 0 ? 0f : (float) Math.max(0.0, Math.log10(amplitude / 120.0) / Math.log10(32767 / 120.0));
+            } catch (RuntimeException ignored) {
+            }
+            MainActivity.this.recordWave.push(level);
+            long elapsed = (System.currentTimeMillis() - MainActivity.this.recordStarted) / 1000;
+            MainActivity.this.recordTimer.setText(String.format(java.util.Locale.ROOT, "%d:%02d / 0:15", elapsed / 60, elapsed % 60));
+            MainActivity.this.recordDot.setAlpha((System.currentTimeMillis() / 500) % 2 == 0 ? 1f : 0.25f);
+            MainActivity.this.handler.postDelayed(this, 70);
+        }
+    };
     private boolean waitingForRefresh;
     private boolean watchDrawerSwipe;
     private boolean watchTabSwipe;
@@ -6793,6 +6822,24 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
         inputParams.setMarginEnd(dp(6.0f));
         row.addView(this.messageInput, inputParams);
+        // Панель записи: красная точка, таймер, волна. Видна только во время записи — на месте поля ввода.
+        this.recordPanel = new LinearLayout(this);
+        this.recordPanel.setGravity(Gravity.CENTER_VERTICAL);
+        this.recordPanel.setPadding(dp(12.0f), 0, dp(10.0f), 0);
+        this.recordPanel.setMinimumHeight(dp(48.0f));
+        this.recordPanel.setBackground(surface(containerHigh(), 16, surfaceOutline()));
+        this.recordDot = new View(this);
+        this.recordDot.setBackground(surface(this.dark ? 0xFFFFB4AB : 0xFFBA1A1A, 5, 0));
+        this.recordPanel.addView(this.recordDot, new LinearLayout.LayoutParams(dp(10.0f), dp(10.0f)));
+        this.recordTimer = text("0:00 / 0:15", 14, ink(), true);
+        this.recordTimer.setPadding(dp(8.0f), 0, dp(8.0f), 0);
+        this.recordPanel.addView(this.recordTimer);
+        this.recordWave = new VoiceWaveView(this, accent());
+        this.recordPanel.addView(this.recordWave, new LinearLayout.LayoutParams(0, dp(34.0f), 1.0f));
+        this.recordPanel.setVisibility(View.GONE);
+        LinearLayout.LayoutParams recordParams = new LinearLayout.LayoutParams(0, dp(48.0f), 1.0f);
+        recordParams.setMarginEnd(dp(6.0f));
+        row.addView(this.recordPanel, 0, recordParams);
         this.voiceButton = iconOnly(button("", false), R.drawable.ic_mic, 22, ink());
         this.voiceButton.setContentDescription("Записать голосовое");
         this.voiceButton.setMinWidth(0);
@@ -6803,16 +6850,21 @@ public final class MainActivity extends Activity {
         row.addView(this.voiceButton, voiceParams);
         this.voiceButton.setOnClickListener(v -> {
             if (this.voiceRecorder != null) {
-                finishVoiceRecording(true);
+                finishVoiceRecording(false); // во время записи это «Удалить»
             } else {
                 beginVoiceRecording();
             }
 
         });
         Button send = iconOnly(button("", true), R.drawable.ic_send, 22, onAccent());
+        this.sendButton = send;
         send.setContentDescription("Отправить сообщение");
         row.addView(send, new LinearLayout.LayoutParams(dp(56.0f), dp(48.0f)));
         send.setOnClickListener(v -> {
+            if (this.voiceRecorder != null) {
+                finishVoiceRecording(true); // стоп и отправить голосовое
+                return;
+            }
             String value = this.messageInput.getText().toString().trim();
             if (value.isEmpty()) {
                 return;
@@ -6862,12 +6914,49 @@ public final class MainActivity extends Activity {
             });
             this.voiceRecorder.prepare();
             this.voiceRecorder.start();
-            iconOnly(this.voiceButton, R.drawable.ic_stop, 20, ink());
-            this.voiceButton.setContentDescription("Остановить запись и отправить");
-            Toast.makeText(this, "Запись до 15 секунд", Toast.LENGTH_SHORT).show();
+            showRecordingUi(true);
         } catch (IOException | RuntimeException e) {
             finishVoiceRecording(false);
             Toast.makeText(this, "Не удалось включить микрофон", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Переключает строку ввода в режим записи: панель с волной вместо поля, «Удалить» вместо микрофона, пульсирующая «Отправить». */
+    private void showRecordingUi(boolean on) {
+        this.handler.removeCallbacks(this.recordTick);
+        if (this.recordPulse != null) {
+            this.recordPulse.cancel();
+            this.recordPulse = null;
+        }
+        if (this.messageInput == null || this.recordPanel == null) {
+            return;
+        }
+        this.messageInput.setVisibility(on ? View.GONE : View.VISIBLE);
+        this.recordPanel.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (this.voiceButton != null) {
+            iconOnly(this.voiceButton, on ? R.drawable.ic_delete : R.drawable.ic_mic, 22, on ? (this.dark ? 0xFFFFB4AB : 0xFFBA1A1A) : ink());
+            this.voiceButton.setContentDescription(on ? "Удалить запись" : "Записать голосовое");
+        }
+        if (this.sendButton != null) {
+            this.sendButton.setContentDescription(on ? "Остановить и отправить голосовое" : "Отправить сообщение");
+            this.sendButton.setScaleX(1f);
+            this.sendButton.setScaleY(1f);
+        }
+        if (on) {
+            this.recordStarted = System.currentTimeMillis();
+            this.recordWave.reset();
+            this.recordTimer.setText("0:00 / 0:15");
+            popIn(this.recordPanel, 0.92f);
+            if (this.sendButton != null) {
+                this.recordPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(this.sendButton,
+                        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.12f),
+                        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.12f));
+                this.recordPulse.setDuration(520);
+                this.recordPulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+                this.recordPulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+                this.recordPulse.start();
+            }
+            this.handler.post(this.recordTick);
         }
     }
 
@@ -6889,9 +6978,11 @@ public final class MainActivity extends Activity {
                 recorder.release();
             }
         }
-        if (this.voiceButton != null) {
-            iconOnly(this.voiceButton, R.drawable.ic_mic, 22, ink());
-            this.voiceButton.setContentDescription("Записать голосовое");
+        boolean tooShort = System.currentTimeMillis() - this.recordStarted < 700;
+        showRecordingUi(false);
+        if (send && tooShort) {
+            send = false;
+            Toast.makeText(this, "Слишком короткое голосовое", Toast.LENGTH_SHORT).show();
         }
         if (!send) {
             if (file != null) {
