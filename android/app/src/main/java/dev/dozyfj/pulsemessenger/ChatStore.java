@@ -25,6 +25,13 @@ final class ChatStore extends SQLiteOpenHelper {
     static final int LOCAL_ONLY = 3;
 
     private static final int VERSION = 6;
+    /** Служебные сообщения (правка, удаление у всех): идут как обычный текст (с шифрованием), но не показываются в чате. */
+    static final String CONTROL = "\u2063cp:";
+
+    static boolean isControl(String text) {
+        return text != null && text.startsWith(CONTROL);
+    }
+
     private static final String MESSAGE_COLUMNS = "id,sender,recipient,body,created,sequence,pending,audio";
 
     record Message(String id, String from, String to, String text, long time, long sequence, int status, String audio) {
@@ -210,6 +217,9 @@ final class ChatStore extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT id,sender,recipient,body,created,sequence,pending,'' FROM messages WHERE owner = ? AND (sender = ? OR recipient = ?) ORDER BY created DESC,sequence DESC,id DESC",
                 new String[]{owner, user, user})) {
             while (c.moveToNext()) {
+                if (isControl(c.getString(3))) {
+                    continue;
+                }
                 String peer = user.equals(c.getString(1)) ? c.getString(2) : c.getString(1);
                 latest.putIfAbsent(peer, fromCursor(c));
             }
@@ -224,7 +234,7 @@ final class ChatStore extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT id,sender,recipient,body,created,sequence,pending,'' FROM messages WHERE owner = ? AND (sender = ? OR recipient = ?) AND audio = '' ORDER BY created DESC",
                 new String[]{owner, user, user})) {
             while (c.moveToNext() && result.size() < limit) {
-                if (c.getString(3).toLowerCase(java.util.Locale.ROOT).contains(needle)) {
+                if (!isControl(c.getString(3)) && c.getString(3).toLowerCase(java.util.Locale.ROOT).contains(needle)) {
                     result.add(fromCursor(c));
                 }
             }
@@ -266,6 +276,18 @@ final class ChatStore extends SQLiteOpenHelper {
                 new String[]{owner, message.from(), message.id(), Integer.toString(from)});
     }
 
+    /** Правка текста сообщения (своего — сразу, чужого — по служебному сообщению от его автора). */
+    boolean editText(String owner, String sender, String id, String text) {
+        ContentValues values = new ContentValues();
+        values.put("body", text);
+        return getWritableDatabase().update("messages", values, "owner = ? AND sender = ? AND id = ? AND audio = ''", new String[]{owner, sender, id}) > 0;
+    }
+
+    /** Удалить сообщение с этого устройства. */
+    void deleteMessage(String owner, String sender, String id) {
+        getWritableDatabase().delete("messages", "owner = ? AND sender = ? AND id = ?", new String[]{owner, sender, id});
+    }
+
     void removeUnsent(String owner, Message message) {
         getWritableDatabase().delete("messages", "owner = ? AND sender = ? AND id = ? AND pending IN (" + QUEUED + ", " + FAILED + ")",
                 new String[]{owner, message.from(), message.id()});
@@ -282,7 +304,7 @@ final class ChatStore extends SQLiteOpenHelper {
     private static void storeDelivered(SQLiteDatabase db, String owner, String user, Message message) {
         String peer = message.from().equals(user) ? message.to() : message.from();
         touch(db, owner, peer, message.time());
-        boolean incoming = !message.from().equals(user) && message.to().equals(user);
+        boolean incoming = !message.from().equals(user) && message.to().equals(user) && !isControl(message.text());
         ContentValues v = new ContentValues();
         v.put("owner", owner);
         v.put("sender", message.from());

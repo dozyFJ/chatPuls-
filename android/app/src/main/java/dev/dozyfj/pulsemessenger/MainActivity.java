@@ -524,6 +524,10 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (this.selectMode && this.peer != null) {
+            exitSelection();
+            return;
+        }
         if (!this.feedOpen && this.peer == null && this.page == 4 && this.openedCommunity != null) {
             this.openedCommunity = null;
             render();
@@ -1369,6 +1373,10 @@ public final class MainActivity extends Activity {
         }
         if (this.page != 4 || this.peer != null) {
             this.openedCommunity = null;
+        }
+        if (this.peer == null) {
+            this.selectMode = false;
+            this.selected.clear();
         }
         if (this.openProfile == null && this.peer == null) {
             this.profileReturnPeer = null;
@@ -7397,6 +7405,8 @@ public final class MainActivity extends Activity {
     }
 
     private void showConversation() {
+        buildSelectionBar();
+        updateSelectionBar();
         this.list = column();
         this.content.addView(this.list, new LinearLayout.LayoutParams(-1, -2));
         refreshMessages();
@@ -7716,20 +7726,53 @@ public final class MainActivity extends Activity {
             empty.setPadding(0, dp(16.0f), 0, dp(8.0f));
             this.list.addView(empty);
         }
+        java.util.Set<String> edited = this.preferences.getStringSet("edited|" + owner(), java.util.Collections.emptySet());
         for (final ChatStore.Message message : messages) {
-            boolean mine = message.from().equals(user());
-            LinearLayout bubble = column();
+            if (ChatStore.isControl(message.text())) {
+                continue; // служебные: правки и удаления у всех
+            }
+            final boolean mine = message.from().equals(user());
+            final String key = message.from() + "|" + message.id();
+            final LinearLayout bubble = column();
             bubble.setPadding(dp(12.0f), dp(9.0f), dp(12.0f), dp(9.0f));
             GradientDrawable outline = new GradientDrawable();
             outline.setColor(0);
             outline.setCornerRadius(dp(16.0f));
             int outlineColor = mine ? accent() : headerInk();
             outline.setStroke(dp(1.0f), (outlineColor & 0xFFFFFF) | (this.dark ? 0x65000000 : 0x50000000));
+            if (this.selected.contains(key)) {
+                outline.setColor((accent() & 0xFFFFFF) | 0x40000000);
+            }
             bubble.setBackground(outline);
             if (message.audio().isEmpty()) {
-                TextView body = text(message.text(), 16, headerInk(), false);
-                body.setMaxWidth(Math.max(dp(120.0f), this.scroll.getWidth() > 0 ? Math.round(this.scroll.getWidth() * 0.76f) : dp(240.0f)));
+                int maxWidth = Math.max(dp(120.0f), this.scroll.getWidth() > 0 ? Math.round(this.scroll.getWidth() * 0.76f) : dp(240.0f));
+                String shown = message.text();
+                // Ответ: первая строка «> цитата» — показываем блоком с полоской.
+                int newline = shown.indexOf('\n');
+                if (shown.startsWith("> ") && newline > 2) {
+                    LinearLayout quote = new LinearLayout(this);
+                    View bar = new View(this);
+                    bar.setBackground(surface(accent(), 2, 0));
+                    quote.addView(bar, new LinearLayout.LayoutParams(dp(3.0f), -1));
+                    TextView quoted = text(shown.substring(2, newline), 13, muted(), false);
+                    quoted.setMaxLines(2);
+                    quoted.setEllipsize(TextUtils.TruncateAt.END);
+                    quoted.setMaxWidth(maxWidth);
+                    quoted.setPadding(dp(8.0f), 0, 0, 0);
+                    quote.addView(quoted);
+                    LinearLayout.LayoutParams quoteParams = new LinearLayout.LayoutParams(-2, -2);
+                    quoteParams.bottomMargin = dp(4.0f);
+                    bubble.addView(quote, quoteParams);
+                    shown = shown.substring(newline + 1);
+                }
+                TextView body = text(shown, 16, headerInk(), false);
+                body.setMaxWidth(maxWidth);
                 bubble.addView(body);
+                if (edited.contains(key)) {
+                    TextView mark = text("изменено", 11, muted(), false);
+                    mark.setPadding(0, dp(2.0f), 0, 0);
+                    bubble.addView(mark);
+                }
             } else {
                 Button play = button("▶  Голосовое сообщение", false);
                 play.setOnClickListener(v -> playVoice(message.audio()));
@@ -7741,18 +7784,37 @@ public final class MainActivity extends Activity {
                 state.setPadding(0, dp(4.0f), 0, 0);
                 bubble.addView(state);
             }
-            if (mine && message.status() == 2) {
-                bubble.setClickable(true);
-                bubble.setFocusable(true);
-                bubble.setOnClickListener(v -> messageActions(message));
-            }
-            if (!mine && message.status() == ChatStore.DELIVERED && onlineAccount()) {
-                bubble.setLongClickable(true);
-                bubble.setOnLongClickListener(v -> {
-                    reportAbuse(message.from(), message.id(), message.text());
-                    return true;
-                });
-            }
+            // Нажатие: в режиме выбора — отметить; двойное нажатие — включить режим выбора; у неотправленного — «Повторить/Удалить».
+            bubble.setClickable(true);
+            bubble.setFocusable(true);
+            bubble.setOnClickListener(v -> {
+                long now = System.currentTimeMillis();
+                boolean doubleTap = key.equals(this.lastTapKey) && now - this.lastTapTime < 320;
+                this.lastTapKey = key;
+                this.lastTapTime = now;
+                if (this.selectMode) {
+                    toggleSelected(key);
+                } else if (doubleTap) {
+                    this.selectMode = true;
+                    this.selected.clear();
+                    toggleSelected(key);
+                } else if (mine && message.status() == 2) {
+                    this.handler.postDelayed(() -> {
+                        if (!this.selectMode && this.lastTapTime == now) {
+                            messageActions(message);
+                        }
+                    }, 330);
+                }
+            });
+            bubble.setOnLongClickListener(v -> {
+                if (this.selectMode) {
+                    toggleSelected(key);
+                } else {
+                    pop(v, 0.97f);
+                    showMessageMenu(v, message);
+                }
+                return true;
+            });
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
             params.gravity = mine ? Gravity.END : Gravity.START;
             params.topMargin = dp(8.0f);
@@ -7760,6 +7822,340 @@ public final class MainActivity extends Activity {
             params.setMarginEnd(mine ? 0 : dp(28.0f));
             this.list.addView(bubble, params);
         }
+    }
+
+    // ---- Действия с сообщениями: меню по долгому нажатию, выбор по двойному ----
+    private boolean selectMode;
+    private final java.util.LinkedHashSet<String> selected = new java.util.LinkedHashSet<>();
+    private String lastTapKey;
+    private long lastTapTime;
+    private LinearLayout selectionBar;
+    private TextView selectionCount;
+
+    /** Служебное сообщение от автора: правка или удаление у всех. Применяем только к сообщениям этого же автора. */
+    private void applyControl(String currentOwner, ChatStore.Message message) {
+        if (!ChatStore.isControl(message.text())) {
+            return;
+        }
+        try {
+            JSONObject control = new JSONObject(message.text().substring(ChatStore.CONTROL.length()));
+            String target = control.optString("id");
+            if (target.isEmpty()) {
+                return;
+            }
+            if ("edit".equals(control.optString("t"))) {
+                String text = control.optString("text").trim();
+                if (!text.isEmpty() && this.store.editText(currentOwner, message.from(), target, text)) {
+                    markEdited(currentOwner, message.from() + "|" + target);
+                }
+            } else if ("del".equals(control.optString("t"))) {
+                this.store.deleteMessage(currentOwner, message.from(), target);
+            }
+        } catch (JSONException ignored) {
+        }
+    }
+
+    private void markEdited(String currentOwner, String key) {
+        java.util.Set<String> edited = new java.util.HashSet<>(this.preferences.getStringSet("edited|" + currentOwner, java.util.Collections.emptySet()));
+        if (edited.add(key)) {
+            this.preferences.edit().putStringSet("edited|" + currentOwner, edited).apply();
+        }
+    }
+
+    /** Отправить служебное сообщение собеседнику (идёт через обычную очередь, с шифрованием). */
+    private void sendControl(String peer, JSONObject control) {
+        this.store.queue(owner(), user(), peer, ChatStore.CONTROL + control, false);
+        sync();
+    }
+
+    /** Выпадающее меню сообщения (долгое нажатие): ответить, копировать, перевести, изменить, выбрать, удалить, пожаловаться. */
+    private void showMessageMenu(View anchor, final ChatStore.Message message) {
+        final boolean mine = message.from().equals(user());
+        final boolean voice = !message.audio().isEmpty();
+        final boolean sent = message.status() == ChatStore.DELIVERED;
+        List<Object[]> items = new ArrayList<>();
+        if (mine && message.status() == 2) {
+            items.add(new Object[]{"Повторить", R.drawable.ic_send, false});
+        }
+        if (!voice) {
+            items.add(new Object[]{"Ответить", R.drawable.ic_repost, false});
+            items.add(new Object[]{"Копировать", R.drawable.ic_archive, false});
+            items.add(new Object[]{"Перевести", R.drawable.ic_search, false});
+            if (mine) {
+                items.add(new Object[]{"Изменить", R.drawable.ic_profile_edit, false});
+            }
+        }
+        items.add(new Object[]{"Выбрать", R.drawable.ic_star, false});
+        items.add(new Object[]{"Удалить", R.drawable.ic_delete, true});
+        if (!mine && sent && onlineAccount()) {
+            items.add(new Object[]{"Пожаловаться", R.drawable.ic_flag, true});
+        }
+        showDropdown(anchor, items, mine, label -> {
+            String key = message.from() + "|" + message.id();
+            switch (label) {
+                case "Повторить":
+                    this.store.retry(owner(), message);
+                    sync();
+                    refreshMessages();
+                    break;
+                case "Ответить":
+                    replyTo(message);
+                    break;
+                case "Копировать":
+                    copyText(messageBody(message.text()));
+                    break;
+                case "Перевести":
+                    translateText(messageBody(message.text()));
+                    break;
+                case "Изменить":
+                    editMessage(message);
+                    break;
+                case "Выбрать":
+                    this.selectMode = true;
+                    this.selected.clear();
+                    toggleSelected(key);
+                    break;
+                case "Удалить":
+                    java.util.List<ChatStore.Message> one = new ArrayList<>();
+                    one.add(message);
+                    confirmDeleteMessages(one);
+                    break;
+                default:
+                    reportAbuse(message.from(), message.id(), message.text());
+                    break;
+            }
+        });
+    }
+
+    /** Текст без строки-цитаты ответа. */
+    private static String messageBody(String text) {
+        int newline = text.indexOf('\n');
+        return text.startsWith("> ") && newline > 2 ? text.substring(newline + 1) : text;
+    }
+
+    /** Общее выпадающее меню-карточка под элементом (как меню чата «⋯»). */
+    private void showDropdown(View anchor, List<Object[]> items, boolean alignEnd, java.util.function.Consumer<String> onPick) {
+        LinearLayout panel = column();
+        panel.setPadding(0, dp(6.0f), 0, dp(6.0f));
+        panel.setBackground(surface(containerHigh(), 18, surfaceOutline()));
+        panel.setElevation(dp(8.0f));
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(panel, dp(220.0f), -2, true);
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8.0f));
+        popup.setBackgroundDrawable(new ColorDrawable(0));
+        int danger = this.dark ? 0xFFFFB4AB : 0xFFBA1A1A;
+        for (Object[] item : items) {
+            final String label = (String) item[0];
+            int color = (Boolean) item[2] ? danger : ink();
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16.0f), 0, dp(16.0f), 0);
+            row.setFocusable(true);
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), null, new ColorDrawable(0xFFFFFFFF)));
+            ImageView icon = new ImageView(this);
+            icon.setImageResource((Integer) item[1]);
+            icon.setImageTintList(ColorStateList.valueOf(color));
+            row.addView(icon, new LinearLayout.LayoutParams(dp(20.0f), dp(20.0f)));
+            TextView title = text(label, 15, color, false);
+            title.setPadding(dp(14.0f), 0, 0, 0);
+            row.addView(title, new LinearLayout.LayoutParams(0, -2, 1.0f));
+            row.setOnClickListener(v -> {
+                popup.dismiss();
+                onPick.accept(label);
+            });
+            panel.addView(row, new LinearLayout.LayoutParams(-1, dp(46.0f)));
+        }
+        popup.showAsDropDown(anchor, alignEnd ? anchor.getWidth() - dp(220.0f) : 0, dp(4.0f));
+        panel.setPivotX(alignEnd ? dp(220.0f) : 0);
+        panel.setPivotY(0);
+        popIn(panel, 0.9f);
+    }
+
+    private void replyTo(ChatStore.Message message) {
+        if (this.messageInput == null) {
+            return;
+        }
+        String quote = messageBody(message.text()).replace('\n', ' ').trim();
+        if (quote.length() > 80) {
+            quote = quote.substring(0, 80) + "…";
+        }
+        String who = message.from().equals(user()) ? "Вы" : "@" + message.from();
+        this.messageInput.setText("> " + who + ": " + quote + "\n");
+        this.messageInput.setSelection(this.messageInput.getText().length());
+        this.messageInput.requestFocus();
+        android.view.inputmethod.InputMethodManager keyboard = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (keyboard != null) {
+            keyboard.showSoftInput(this.messageInput, 0);
+        }
+    }
+
+    private void copyText(String value) {
+        android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("chatPuls", value));
+            Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Перевод: системный переводчик (Google Переводчик и т. п.), иначе — сайт переводчика. */
+    private void translateText(String value) {
+        Intent intent = new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+                .putExtra(Intent.EXTRA_PROCESS_TEXT, value).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true);
+        if (Build.VERSION.SDK_INT >= 29) {
+            Intent translate = new Intent(Intent.ACTION_TRANSLATE).putExtra(Intent.EXTRA_TEXT, value);
+            if (translate.resolveActivity(getPackageManager()) != null) {
+                startActivity(translate);
+                return;
+            }
+        }
+        try {
+            startActivity(Intent.createChooser(intent, "Перевести"));
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://translate.google.com/?sl=auto&tl=ru&text=" + Uri.encode(value))));
+            } catch (ActivityNotFoundException ignored) {
+                Toast.makeText(this, "Нет приложения-переводчика", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    /** Изменить своё сообщение: неотправленное правится на месте, отправленное — ещё и у собеседника. */
+    private void editMessage(final ChatStore.Message message) {
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(1);
+        LinearLayout panel = column();
+        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
+        panel.addView(text("Изменить сообщение", 20, ink(), true));
+        final EditText input = field("Сообщение", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setSingleLine(false);
+        input.setMaxLines(6);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1800)});
+        input.setText(message.text());
+        input.setSelection(input.getText().length());
+        panel.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        Button save = button("Сохранить", true);
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(-1, -2);
+        saveParams.topMargin = dp(10.0f);
+        panel.addView(save, saveParams);
+        save.setOnClickListener(v -> {
+            String value = input.getText().toString().trim();
+            sheet.dismiss();
+            if (value.isEmpty() || value.equals(message.text())) {
+                return;
+            }
+            this.store.editText(owner(), message.from(), message.id(), value);
+            if (message.status() == ChatStore.DELIVERED && onlineAccount()) {
+                markEdited(owner(), message.from() + "|" + message.id());
+                try {
+                    sendControl(message.to(), new JSONObject().put("t", "edit").put("id", message.id()).put("text", value));
+                } catch (JSONException ignored) {
+                }
+            }
+            refreshMessages();
+        });
+        showSheet(sheet, panel);
+    }
+
+    /** Удалить: у меня (с этого телефона) или у всех (свои отправленные — служебным сообщением собеседнику). */
+    private void confirmDeleteMessages(final List<ChatStore.Message> messages) {
+        boolean everyone = onlineAccount() && !messages.isEmpty();
+        for (ChatStore.Message m : messages) {
+            if (!m.from().equals(user()) || m.status() != ChatStore.DELIVERED) {
+                everyone = false;
+            }
+        }
+        String title = messages.size() == 1 ? "Удалить сообщение?" : "Удалить " + messages.size() + " " + plural(messages.size(), "сообщение", "сообщения", "сообщений") + "?";
+        String[] options = everyone ? new String[]{"Удалить у меня", "Удалить у всех"} : new String[]{"Удалить у меня"};
+        final boolean canEveryone = everyone;
+        actionSheet(title, options, (d, which) -> {
+            String currentOwner = owner();
+            for (ChatStore.Message m : messages) {
+                if (canEveryone && which == 1) {
+                    try {
+                        sendControl(m.to(), new JSONObject().put("t", "del").put("id", m.id()));
+                    } catch (JSONException ignored) {
+                    }
+                }
+                this.store.deleteMessage(currentOwner, m.from(), m.id());
+            }
+            exitSelection();
+            Toast.makeText(this, which == 1 ? "Удалено у всех" : "Удалено", Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private void toggleSelected(String key) {
+        if (!this.selected.remove(key)) {
+            this.selected.add(key);
+        }
+        if (this.selected.isEmpty()) {
+            exitSelection();
+            return;
+        }
+        updateSelectionBar();
+        refreshMessages();
+    }
+
+    private void exitSelection() {
+        this.selectMode = false;
+        this.selected.clear();
+        updateSelectionBar();
+        refreshMessages();
+    }
+
+    private List<ChatStore.Message> selectedMessages() {
+        List<ChatStore.Message> result = new ArrayList<>();
+        if (this.peer == null) {
+            return result;
+        }
+        for (ChatStore.Message m : this.store.messages(owner(), user(), this.peer)) {
+            if (this.selected.contains(m.from() + "|" + m.id())) {
+                result.add(m);
+            }
+        }
+        return result;
+    }
+
+    /** Полоса выбора над полем ввода: «Выбрано N» · Копировать · Удалить · ×. */
+    private void buildSelectionBar() {
+        this.selectionBar = new LinearLayout(this);
+        this.selectionBar.setGravity(Gravity.CENTER_VERTICAL);
+        this.selectionBar.setPadding(dp(14.0f), dp(6.0f), dp(8.0f), dp(6.0f));
+        this.selectionBar.setBackground(surface(containerHigh(), 18, surfaceOutline()));
+        this.selectionCount = text("Выбрано: 0", 15, ink(), true);
+        this.selectionBar.addView(this.selectionCount, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        TextView copy = text("Копировать", 14, accent(), true);
+        copy.setPadding(dp(10.0f), dp(8.0f), dp(10.0f), dp(8.0f));
+        copy.setOnClickListener(v -> {
+            StringBuilder all = new StringBuilder();
+            for (ChatStore.Message m : selectedMessages()) {
+                if (m.audio().isEmpty()) {
+                    all.append(all.length() == 0 ? "" : "\n").append(messageBody(m.text()));
+                }
+            }
+            copyText(all.toString());
+            exitSelection();
+        });
+        this.selectionBar.addView(copy);
+        TextView delete = text("Удалить", 14, this.dark ? 0xFFFFB4AB : 0xFFBA1A1A, true);
+        delete.setPadding(dp(10.0f), dp(8.0f), dp(10.0f), dp(8.0f));
+        delete.setOnClickListener(v -> confirmDeleteMessages(selectedMessages()));
+        this.selectionBar.addView(delete);
+        TextView close = text("", 14, ink(), true);
+        iconOnly(close, R.drawable.ic_close, 20, ink());
+        close.setOnClickListener(v -> exitSelection());
+        this.selectionBar.addView(close, new LinearLayout.LayoutParams(dp(40.0f), dp(40.0f)));
+        this.selectionBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(dp(12.0f), dp(4.0f), dp(12.0f), 0);
+        this.compose.addView(this.selectionBar, 0, params);
+    }
+
+    private void updateSelectionBar() {
+        if (this.selectionBar == null) {
+            return;
+        }
+        this.selectionBar.setVisibility(this.selectMode ? View.VISIBLE : View.GONE);
+        this.selectionCount.setText("Выбрано: " + this.selected.size());
     }
 
     private void messageActions(final ChatStore.Message message) {
@@ -8888,6 +9284,9 @@ public final class MainActivity extends Activity {
                             break;
                         }
                         continue;
+                    }
+                    for (ChatStore.Message message : incoming.messages()) {
+                        applyControl(currentOwner, message);
                     }
                     this.store.received(currentOwner, currentUser, incoming.messages());
                     changed = true;
