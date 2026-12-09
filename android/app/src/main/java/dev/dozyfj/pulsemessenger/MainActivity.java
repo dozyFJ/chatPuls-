@@ -671,7 +671,8 @@ public final class MainActivity extends Activity {
     }
 
     private int onAccent() {
-        return tone(1); // пастель: тёмный текст на светлой заливке
+        // пастель: тёмный текст на светлой заливке; без пастели — onPrimary (белый на насыщенном акценте в светлой теме)
+        return pastel() || this.dark ? tone(1) : 0xFFFFFFFF;
     }
 
     private int primaryContainer() {
@@ -715,7 +716,7 @@ public final class MainActivity extends Activity {
 
     /** Заливка акцентом в пастельном варианте (кнопки, выбранные вкладки, док, FAB). */
     private GradientDrawable accentPill(int radius) {
-        return surface(tone(2), radius, 0);
+        return surface(pastel() ? tone(2) : accent(), radius, 0);
     }
 
     private GradientDrawable headerAccentPill() {
@@ -1778,6 +1779,26 @@ public final class MainActivity extends Activity {
     // Пастельные цвета аватаров; буква на них — тёмная.
     private static final int[] AVATAR_COLORS = {0xFFA8E6CF, 0xFFA8D8FF, 0xFFFFD8A8, 0xFFFFB3B3, 0xFFD5C4FF, 0xFFFFC4E1, 0xFFA6E9E6};
     private static final int AVATAR_INK = 0xFF1F2933;
+    // Без пастели: насыщенные аватары с белой буквой и яркое кольцо историй.
+    private static final int[] AVATAR_COLORS_VIVID = {0xFF2E7D32, 0xFF1565C0, 0xFFEF6C00, 0xFFC62828, 0xFF6A1B9A, 0xFFAD1457, 0xFF00838F};
+    private static final int[] STORY_RING_VIVID = {0xFF1E88E5, 0xFF00ACC1, 0xFF8E24AA, 0xFF00ACC1, 0xFF1E88E5};
+
+    /** Пастельные цвета (по умолчанию) или насыщенные — переключатель в Настройки → Приложение. */
+    private boolean pastel() {
+        return this.preferences == null || this.preferences.getBoolean("pastel", true);
+    }
+
+    private int[] avatarColors() {
+        return pastel() ? AVATAR_COLORS : AVATAR_COLORS_VIVID;
+    }
+
+    private int avatarInk() {
+        return pastel() ? AVATAR_INK : 0xFFFFFFFF;
+    }
+
+    private int[] storyRing() {
+        return pastel() ? STORY_RING : STORY_RING_VIVID;
+    }
 
     private Drawable headerRipple() {
         GradientDrawable mask = new GradientDrawable();
@@ -2890,7 +2911,7 @@ public final class MainActivity extends Activity {
         if (active) {
             ringShape = new GradientDrawable();
             ringShape.setGradientType(GradientDrawable.SWEEP_GRADIENT);
-            ringShape.setColors(STORY_RING);
+            ringShape.setColors(storyRing());
         } else {
             ringShape = new GradientDrawable();
             ringShape.setColor(0);
@@ -3962,7 +3983,7 @@ public final class MainActivity extends Activity {
             ring.setShape(GradientDrawable.OVAL);
             if (story) {
                 ring.setGradientType(GradientDrawable.SWEEP_GRADIENT);
-                ring.setColors(STORY_RING);
+                ring.setColors(storyRing());
             } else {
                 ring.setColor(containerHigh());
             }
@@ -5924,11 +5945,11 @@ public final class MainActivity extends Activity {
         }
         // Нет фото — первая буква на цветном кружке, как в Telegram.
         String letter = fallback == null || fallback.isEmpty() || "♙".equals(fallback) ? initialOf(user()) : fallback;
-        TextView placeholder = text(letter, placeholderSize, AVATAR_INK, true);
+        TextView placeholder = text(letter, placeholderSize, avatarInk(), true);
         placeholder.setGravity(Gravity.CENTER);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(AVATAR_COLORS[Math.floorMod(key.hashCode(), AVATAR_COLORS.length)]);
+        circle.setColor(avatarColors()[Math.floorMod(key.hashCode(), avatarColors().length)]);
         placeholder.setBackground(circle);
         frame.addView(placeholder, new FrameLayout.LayoutParams(-1, -1));
     }
@@ -6155,7 +6176,7 @@ public final class MainActivity extends Activity {
             GradientDrawable ringShape = new GradientDrawable();
             ringShape.setShape(GradientDrawable.OVAL);
             ringShape.setGradientType(GradientDrawable.SWEEP_GRADIENT);
-            ringShape.setColors(STORY_RING);
+            ringShape.setColors(storyRing());
             ring.setBackground(ringShape);
             ring.setPadding(dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f));
             ring.addView(communityBadge(community), new FrameLayout.LayoutParams(-1, -1));
@@ -6179,9 +6200,9 @@ public final class MainActivity extends Activity {
         FrameLayout badge = new FrameLayout(this);
         GradientDrawable round = new GradientDrawable();
         round.setShape(GradientDrawable.OVAL);
-        round.setColor(AVATAR_COLORS[Math.floorMod(community.optString("name").hashCode(), AVATAR_COLORS.length)]);
+        round.setColor(avatarColors()[Math.floorMod(community.optString("name").hashCode(), avatarColors().length)]);
         badge.setBackground(round);
-        TextView letter = text(initialOf(community.optString("name")), 20, AVATAR_INK, true);
+        TextView letter = text(initialOf(community.optString("name")), 20, avatarInk(), true);
         letter.setGravity(Gravity.CENTER);
         badge.addView(letter, new FrameLayout.LayoutParams(-1, -1));
         return badge;
@@ -6526,9 +6547,9 @@ public final class MainActivity extends Activity {
                 line.setPadding(0, first ? dp(10.0f) : dp(2.0f), 0, 0);
                 FrameLayout avatar = new FrameLayout(this);
                 if (first) {
-                    TextView letter = text(initialOf(author), 14, AVATAR_INK, true);
+                    TextView letter = text(initialOf(author), 14, avatarInk(), true);
                     letter.setGravity(Gravity.CENTER);
-                    letter.setBackground(surface(AVATAR_COLORS[Math.abs(author.hashCode()) % AVATAR_COLORS.length], 18, 0));
+                    letter.setBackground(surface(avatarColors()[Math.abs(author.hashCode()) % avatarColors().length], 18, 0));
                     avatar.addView(letter, new FrameLayout.LayoutParams(-1, -1));
                     avatar.setOnClickListener(v -> showUserProfile(author));
                 }
@@ -8731,6 +8752,16 @@ public final class MainActivity extends Activity {
             this.preferences.edit().putBoolean("dark", checked).apply();
             recreate();
 
+        });
+        Switch pastelSwitch = new Switch(this);
+        pastelSwitch.setText("Пастельные цвета");
+        pastelSwitch.setTextColor(ink());
+        pastelSwitch.setPadding(0, dp(12.0f), 0, dp(12.0f));
+        pastelSwitch.setChecked(pastel());
+        card.addView(pastelSwitch);
+        pastelSwitch.setOnCheckedChangeListener((v, checked) -> {
+            this.preferences.edit().putBoolean("pastel", checked).apply();
+            recreate();
         });
         Button themes = button("Темы · " + palette().name, false);
         themes.setOnClickListener(v -> showThemeManager());
