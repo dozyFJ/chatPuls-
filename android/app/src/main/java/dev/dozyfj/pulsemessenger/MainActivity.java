@@ -268,6 +268,13 @@ public final class MainActivity extends Activity {
     private static final int PROFILE_ALBUM = 1;
     private static final int PROFILE_CHATS = 2;
     private static final int PROFILE_RECS = 3;
+    // Вкладки внутри «Ленты» профиля.
+    private static final int FEED_ALL = 0;
+    private static final int FEED_FOLLOWING = 1;
+    private static final int FEED_RECS = 2;
+    private static final int FEED_LIKES = 3;
+    private static final String[] FEED_TABS = {"Все", "Подписки", "Рекомендации", "Лайки"};
+    private int feedFilter = FEED_ALL;
     private static final int ALBUM_PICKER = 47;
     private static final String[] SETTINGS_TABS = {"Приложение", "Аккаунт", "Сервер"};
     private static final String[] SETTINGS_ICONS = {"⚙", "♙", "▤"};
@@ -1655,7 +1662,7 @@ public final class MainActivity extends Activity {
         if (current == NAV_CHATS) {
             tab = this.page == 1 ? 2 : this.chatFilter == 2 ? 1 : 0;
         } else if (current == NAV_PROFILE) {
-            tab = this.feedSection == PROFILE_RECS ? 1 : 0;
+            tab = this.feedSection == PROFILE_RECS ? 1 + this.feedFilter : 0;
         } else if (current == NAV_COMMUNITIES) {
             tab = this.communityCategory + 1;
         } else if (current == NAV_CALLS) {
@@ -1666,7 +1673,7 @@ public final class MainActivity extends Activity {
 
     private String renderKey() {
         return this.page + "|" + this.peer + "|" + this.allChatsTab + "|" + this.feedSection + "|" + this.settingsTab + "|"
-                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.clipRecommendations + "|" + this.communityCategory + "|" + this.openFolder + "|" + (this.openedCommunity == null ? "" : this.openedCommunity.optLong("id") + "/" + this.communityChannel);
+                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.clipRecommendations + "|" + this.communityCategory + "|" + this.feedFilter + "|" + this.openFolder + "|" + (this.openedCommunity == null ? "" : this.openedCommunity.optLong("id") + "/" + this.communityChannel);
     }
 
     /** Векторная иконка по центру кнопки вместо символа из шрифта. */
@@ -1873,6 +1880,18 @@ public final class MainActivity extends Activity {
                 selectHeaderFilter(0);
                 return;
             }
+        }
+        if (current == NAV_PROFILE && this.page == 6 && this.feedSection == PROFILE_RECS && this.openProfile == null && !this.friendsOpen) {
+            int next = this.feedFilter + direction;
+            if (next >= 0 && next < FEED_TABS.length) {
+                this.feedFilter = next;
+                render();
+                return;
+            }
+            if (direction > 0) {
+                return;
+            }
+            // С «Все» свайп вправо возвращает на «Вы» (ниже, общим путём).
         }
         if (current == NAV_COMMUNITIES && this.page == 4 && this.openedCommunity != null) {
             int next = this.communityChannel + direction;
@@ -2918,12 +2937,25 @@ public final class MainActivity extends Activity {
             showAlbum();
         } else if (this.feedSection == PROFILE_RECS) {
             // «Лента», как в Instagram: истории, публикации друзей и подписок, публикации сообществ, люди.
-            showStories(this.content);
-            showSocialFeed();
-            TextView people = text("Люди", 13, muted(), true);
-            people.setPadding(dp(4.0f), dp(10.0f), 0, dp(6.0f));
-            this.content.addView(people);
-            showRecommendations();
+            // Под основными пилюлями — вкладки ленты: Все · Подписки · Рекомендации · Лайки.
+            addFeedTabs();
+            if (this.feedFilter == FEED_LIKES) {
+                TextView hint = text("Записи, которым вы поставили лайк или реакцию", 13, muted(), false);
+                hint.setPadding(dp(4.0f), 0, 0, dp(8.0f));
+                this.content.addView(hint);
+                showSocialFeed(true, true, true);
+            } else {
+                if (this.feedFilter != FEED_RECS) {
+                    showStories(this.content);
+                }
+                showSocialFeed(this.feedFilter != FEED_RECS, this.feedFilter != FEED_FOLLOWING, false);
+                if (this.feedFilter != FEED_FOLLOWING) {
+                    TextView people = text(this.feedFilter == FEED_RECS ? "Кого добавить" : "Люди", 13, muted(), true);
+                    people.setPadding(dp(4.0f), dp(10.0f), 0, dp(6.0f));
+                    this.content.addView(people);
+                    showRecommendations();
+                }
+            }
         } else if (this.openFolder != null) {
             showFolder(this.openFolder);
         } else {
@@ -4089,7 +4121,17 @@ public final class MainActivity extends Activity {
         return this.preferences.getBoolean("demoFeed", true);
     }
 
-    private void showDemoFeed() {
+    /** Лайк или реакция (кроме дизлайка) на тестовой записи. */
+    private boolean demoLiked(String kind, long id) {
+        JSONObject saved = this.demoReactions.get(kind + id);
+        if (saved == null || saved.isNull("mine")) {
+            return false;
+        }
+        String mine = saved.optString("mine", "");
+        return !mine.isEmpty() && !mine.equals("dislike");
+    }
+
+    private void showDemoFeed(boolean withFriends, boolean withCommunities, boolean likedOnly) {
         long now = System.currentTimeMillis();
         String[][] friends = {
                 {"chatpuls_team", "Первый видео-пост в chatPuls! Нажмите на видео, чтобы включить звук или поставить на паузу.", "3"},
@@ -4102,6 +4144,9 @@ public final class MainActivity extends Activity {
             try {
                 JSONObject post = new JSONObject().put("id", -1 - i).put("author", friends[i][0]).put("text", friends[i][1])
                         .put("time", now - Long.parseLong(friends[i][2]) * 60_000L).put("audience", "all");
+                if (likedOnly && !demoLiked("post", -1 - i)) {
+                    continue;
+                }
                 if (i == 0) {
                     post.put("video", "demo");
                 } else if (friends[i][0].equals("max_dev")) {
@@ -4117,16 +4162,33 @@ public final class MainActivity extends Activity {
         }
         LinearLayout list = column();
         this.content.addView(list, new LinearLayout.LayoutParams(-1, -2));
-        feedSection(list, "Друзья и подписки · тест", posts);
+        if (withFriends) {
+            feedSection(list, "Друзья и подписки · тест", posts);
+        }
+        if (!withCommunities) {
+            return;
+        }
         String[][] communities = {
                 {"Геймеры", "1", "max_dev", "Кто сегодня вечером в катку? Собираем пати на 5 человек.", "20"},
                 {"Музыка на вечер", "2", "anya_pulse", "Мой плейлист на эту неделю: лоуфай + немного джаза. Делитесь своими!", "95"},
                 {"Android-разработка", "4", "chatpuls_team", "В chatPuls появились сообщества и сквозное шифрование. Тестим!", "180"}};
-        TextView header = text("Сообщества · тест  ·  " + communities.length, 13, muted(), true);
+        int shown = 0;
+        for (int i = 0; i < communities.length; i++) {
+            if (!likedOnly || demoLiked("cpost", -100 - i)) {
+                shown++;
+            }
+        }
+        if (shown == 0) {
+            return;
+        }
+        TextView header = text("Сообщества · тест  ·  " + shown, 13, muted(), true);
         header.setPadding(dp(4.0f), dp(6.0f), 0, dp(6.0f));
         list.addView(header);
         for (int i = 0; i < communities.length; i++) {
             String[] row = communities[i];
+            if (likedOnly && !demoLiked("cpost", -100 - i)) {
+                continue;
+            }
             try {
                 communityPostCard(list, new JSONObject().put("id", -100 - i).put("communityName", row[0]).put("category", Integer.parseInt(row[1]))
                         .put("author", row[2]).put("text", row[3]).put("time", now - Long.parseLong(row[4]) * 60_000L));
@@ -4136,9 +4198,9 @@ public final class MainActivity extends Activity {
     }
 
     /** Вкладка «Лента»: публикации друзей и подписок + публикации моих сообществ. */
-    private void showSocialFeed() {
+    private void showSocialFeed(boolean withFriends, boolean withCommunities, boolean likedOnly) {
         if (demoFeed()) {
-            showDemoFeed();
+            showDemoFeed(withFriends, withCommunities, likedOnly);
         }
         if (!onlineAccount()) {
             return;
@@ -4147,19 +4209,74 @@ public final class MainActivity extends Activity {
         final LinearLayout communities = column();
         this.content.addView(friends, new LinearLayout.LayoutParams(-1, -2));
         this.content.addView(communities, new LinearLayout.LayoutParams(-1, -2));
-        serverCall("/v1/feed", null, result -> {
-            JSONArray posts = result.optJSONArray("posts");
-            JSONArray others = new JSONArray();
-            for (int i = 0; posts != null && i < posts.length(); i++) {
-                JSONObject post = posts.optJSONObject(i);
-                if (post != null && !post.optString("author").equals(user())) {
-                    others.put(post);
+        if (withFriends) {
+            serverCall("/v1/feed", null, result -> {
+                JSONArray posts = result.optJSONArray("posts");
+                JSONArray others = new JSONArray();
+                for (int i = 0; posts != null && i < posts.length(); i++) {
+                    JSONObject post = posts.optJSONObject(i);
+                    if (post != null && (likedOnly || !post.optString("author").equals(user()))) {
+                        others.put(post);
+                    }
+                }
+                if (likedOnly) {
+                    onlyLiked("post", others, liked -> feedSection(friends, "Записи", liked));
+                } else {
+                    feedSection(friends, "Друзья и подписки", others);
+                }
+            }, null);
+        }
+        if (!withCommunities) {
+            return;
+        }
+        serverCall("/v1/communities/feed", null, result -> {
+            JSONArray all = result.optJSONArray("posts");
+            if (all == null || all.length() == 0) {
+                return;
+            }
+            if (likedOnly) {
+                onlyLiked("cpost", all, liked -> showCommunityFeedSection(communities, liked));
+            } else {
+                showCommunityFeedSection(communities, all);
+            }
+        }, null);
+    }
+
+    /** Оставляет записи, на которые я поставил лайк или реакцию (кроме дизлайка). */
+    private void onlyLiked(final String kind, final JSONArray posts, final java.util.function.Consumer<JSONArray> done) {
+        StringBuilder ids = new StringBuilder();
+        for (int i = 0; i < posts.length() && i < 100; i++) {
+            JSONObject post = posts.optJSONObject(i);
+            if (post != null && post.optLong("id") > 0) {
+                ids.append(ids.length() == 0 ? "" : ",").append(post.optLong("id"));
+            }
+        }
+        if (ids.length() == 0) {
+            return;
+        }
+        serverCall("/v1/reactions?kind=" + kind + "&ids=" + ids, null, result -> {
+            java.util.Set<Long> liked = new java.util.HashSet<>();
+            JSONArray items = result.optJSONArray("items");
+            for (int i = 0; items != null && i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                String mine = item == null || item.isNull("mine") ? "" : item.optString("mine", "");
+                if (!mine.isEmpty() && !mine.equals("dislike")) {
+                    liked.add(item.optLong("id"));
                 }
             }
-            feedSection(friends, "Друзья и подписки", others);
+            JSONArray out = new JSONArray();
+            for (int i = 0; i < posts.length(); i++) {
+                JSONObject post = posts.optJSONObject(i);
+                if (post != null && liked.contains(post.optLong("id"))) {
+                    out.put(post);
+                }
+            }
+            done.accept(out);
         }, null);
-        serverCall("/v1/communities/feed", null, result -> {
-            JSONArray posts = result.optJSONArray("posts");
+    }
+
+    private void showCommunityFeedSection(LinearLayout communities, JSONArray posts) {
+        {
             if (posts == null || posts.length() == 0) {
                 return;
             }
@@ -4172,7 +4289,7 @@ public final class MainActivity extends Activity {
                     communityPostCard(communities, post);
                 }
             }
-        }, null);
+        }
     }
 
     private void communityPostCard(LinearLayout parent, JSONObject post) {
@@ -6481,6 +6598,31 @@ public final class MainActivity extends Activity {
     }
 
     /** Вкладки под поиском: Все чаты · Архив. */
+    /** Вкладки «Ленты» под пилюлями Вы · Лента: полоска под текстом, листаются вбок. */
+    private void addFeedTabs() {
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.setBackground(tabDivider());
+        LinearLayout row = new LinearLayout(this);
+        strip.addView(row, new FrameLayout.LayoutParams(-2, -2));
+        for (int i = 0; i < FEED_TABS.length; i++) {
+            final int filter = i;
+            boolean on = this.feedFilter == i;
+            TextView tab = tabLabel(FEED_TABS[i], on);
+            tab.setBackground(on ? tabUnderline() : null);
+            tab.setOnClickListener(v -> {
+                if (this.feedFilter != filter) {
+                    this.feedFilter = filter;
+                    render();
+                }
+            });
+            row.addView(tab, new LinearLayout.LayoutParams(-2, dp(44.0f)));
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(10.0f);
+        this.content.addView(strip, params);
+    }
+
     private void addChatTabs() {
         LinearLayout row = new LinearLayout(this);
         row.setBackground(tabDivider());
