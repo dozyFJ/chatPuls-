@@ -34,86 +34,132 @@ final class CallScreen {
     private final LinearLayout screen;
     final TextView status;
 
+    // Пастельные цвета фона, если у собеседника нет фото (как аватары в приложении).
+    private static final int[] TINTS = {0xFF2E7D6B, 0xFF2E6DA8, 0xFFB06A2E, 0xFFA8443F, 0xFF6750A4, 0xFF984061, 0xFF00838F};
+
+    /**
+     * Экран звонка-заставка: фото собеседника размытым фоном на весь экран (или цветной градиент),
+     * по центру большое круглое фото с пульсирующими кольцами, имя, @chatId и статус; снизу — кнопки.
+     */
     CallScreen(Activity activity, String str, String str2, boolean z, Bitmap bitmap) {
-        View label;
         this.activity = activity;
         this.dialog = new Dialog(activity, android.R.style.Theme_Material_NoActionBar);
+        String name = str.trim().isEmpty() ? "?" : str;
+        int tint = TINTS[Math.floorMod(name.hashCode(), TINTS.length)];
+        android.widget.FrameLayout root = new android.widget.FrameLayout(activity);
+        root.setBackgroundColor(BACKGROUND);
+        // Фон: размытое фото (уменьшаем до ~32px и растягиваем + RenderEffect на Android 12+) или градиент цвета аватара.
+        if (bitmap != null) {
+            ImageView backdrop = new ImageView(activity);
+            int w = 32;
+            int h = Math.max(1, Math.round(32f * bitmap.getHeight() / Math.max(1, bitmap.getWidth())));
+            backdrop.setImageBitmap(Bitmap.createScaledBitmap(bitmap, w, h, true));
+            backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            if (Build.VERSION.SDK_INT >= 31) {
+                backdrop.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dp(18), dp(18), android.graphics.Shader.TileMode.CLAMP));
+            }
+            root.addView(backdrop, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        } else {
+            View backdrop = new View(activity);
+            backdrop.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{tint, BACKGROUND}));
+            root.addView(backdrop, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        }
+        View shade = new View(activity);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x66000000, 0x99000000, 0xE6000000}));
+        root.addView(shade, new android.widget.FrameLayout.LayoutParams(-1, -1));
         this.screen = new LinearLayout(activity);
         this.screen.setOrientation(LinearLayout.VERTICAL);
         this.screen.setGravity(Gravity.CENTER_HORIZONTAL);
-        this.screen.setBackgroundColor(BACKGROUND);
-        this.screen.setPadding(dp(22), dp(16), dp(22), dp(24));
+        this.screen.setPadding(dp(22), dp(16), dp(22), dp(28));
         this.screen.setFitsSystemWindows(true);
-        this.screen.addView(label("chatPuls", 17, 0xFFC9CBCE, true), new LinearLayout.LayoutParams(-1, -2));
-        this.screen.addView(new View(activity), new LinearLayout.LayoutParams(1, 0, 0.65f));
-        int min = Math.min(dp(430), activity.getResources().getDisplayMetrics().widthPixels - dp(44));
-        LinearLayout linearLayout = new LinearLayout(activity);
-        linearLayout.setGravity(Gravity.CENTER_VERTICAL);
-        linearLayout.setPadding(dp(16), dp(16), dp(16), dp(16));
-        GradientDrawable shape = shape(0xFF292B2E, 22);
-        shape.setStroke(dp(1), 0xFF4B4E52);
-        linearLayout.setBackground(shape);
-        this.screen.addView(linearLayout, new LinearLayout.LayoutParams(min, -2));
-        String str3 = str.trim().isEmpty() ? "?" : str;
-        LinearLayout linearLayout2 = new LinearLayout(activity);
-        linearLayout2.setOrientation(LinearLayout.VERTICAL);
-        linearLayout.addView(linearLayout2, new LinearLayout.LayoutParams(0, -2, 1.55f));
-        GradientDrawable shape2 = shape(0xFF383A3E, 28);
-        shape2.setShape(1);
-        shape2.setStroke(dp(1), 0xFF717479);
+        root.addView(this.screen, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        this.screen.addView(label("chatPuls · " + (z ? "входящий звонок" : "исходящий звонок"), 14, 0xCCFFFFFF, true), new LinearLayout.LayoutParams(-1, -2));
+        this.screen.addView(new View(activity), new LinearLayout.LayoutParams(1, 0, 0.55f));
+        // Большое фото с пульсирующими кольцами.
+        android.widget.FrameLayout halo = new android.widget.FrameLayout(activity);
+        halo.addView(new RingPulse(activity), new android.widget.FrameLayout.LayoutParams(-1, -1));
+        View avatar;
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(tint);
+        round.setStroke(dp(3), 0xCCFFFFFF);
         if (bitmap == null) {
-            label = label(str3.substring(0, str3.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT), 25, 0xFFE9EBED, true);
+            avatar = label(name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT), 56, -1, true);
         } else {
-            ImageView imageView = new ImageView(activity);
-            imageView.setImageBitmap(bitmap);
-            imageView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            imageView.setClipToOutline(true);
-            label = imageView;
+            ImageView photo = new ImageView(activity);
+            photo.setImageBitmap(bitmap);
+            photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            photo.setClipToOutline(true);
+            avatar = photo;
         }
-        label.setBackground(shape2);
-        label.setImportantForAccessibility(2);
-        linearLayout2.addView(label, new LinearLayout.LayoutParams(dp(56), dp(56)));
-        TextView label2 = label(str3, 22, -1, true);
-        label2.setGravity(Gravity.START);
-        label2.setSingleLine(true);
-        label2.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(-1, -2);
-        layoutParams.topMargin = dp(8);
-        linearLayout2.addView(label2, layoutParams);
-        TextView label3 = label(str3.equals("?") ? "—" : "@" + str3, 13, 0xFFB9BCC0, false);
-        label3.setGravity(Gravity.START);
-        label3.setSingleLine(true);
-        label3.setEllipsize(TextUtils.TruncateAt.END);
-        linearLayout2.addView(label3, new LinearLayout.LayoutParams(-1, -2));
-        this.status = label(str2, 14, 0xFFE4E6E8, true);
-        this.status.setGravity(Gravity.START);
+        avatar.setBackground(round);
+        avatar.setImportantForAccessibility(2);
+        halo.addView(avatar, new android.widget.FrameLayout.LayoutParams(dp(148), dp(148), Gravity.CENTER));
+        this.screen.addView(halo, new LinearLayout.LayoutParams(dp(250), dp(250)));
+        TextView title = label(name, 30, -1, true);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
+        titleParams.topMargin = dp(4);
+        this.screen.addView(title, titleParams);
+        this.screen.addView(label(name.equals("?") ? "—" : "@" + name, 15, 0xCCFFFFFF, false), new LinearLayout.LayoutParams(-1, -2));
+        this.status = label(str2, 16, 0xFFFFFFFF, true);
         this.status.setAccessibilityLiveRegion(1);
-        LinearLayout.LayoutParams layoutParams2 = new LinearLayout.LayoutParams(-1, -2);
-        layoutParams2.topMargin = dp(9);
-        linearLayout2.addView(this.status, layoutParams2);
-        View view = new View(activity);
-        view.setBackgroundColor(0xFF4B4E52);
-        LinearLayout.LayoutParams layoutParams3 = new LinearLayout.LayoutParams(dp(1), dp(96));
-        layoutParams3.setMargins(dp(8), 0, dp(8), 0);
-        linearLayout.addView(view, layoutParams3);
-        LinearLayout linearLayout3 = new LinearLayout(activity);
-        linearLayout3.setOrientation(LinearLayout.VERTICAL);
-        linearLayout3.setGravity(Gravity.CENTER);
-        linearLayout.addView(linearLayout3, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        linearLayout3.addView(label("Аудиозвонок", 13, 0xFFF2F3F4, true), new LinearLayout.LayoutParams(-1, -2));
-        linearLayout3.addView(new PulseWave(activity), new LinearLayout.LayoutParams(-1, dp(42)));
-        linearLayout3.addView(label(z ? "Входящий" : "Исходящий", 12, 0xFFB9BCC0, false), new LinearLayout.LayoutParams(-1, -2));
+        this.status.setPadding(dp(16), dp(6), dp(16), dp(6));
+        this.status.setBackground(shape(0x33FFFFFF, 18));
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-2, -2);
+        statusParams.topMargin = dp(14);
+        this.screen.addView(this.status, statusParams);
+        LinearLayout kind = new LinearLayout(activity);
+        kind.setGravity(Gravity.CENTER);
+        kind.addView(label("Аудиозвонок", 13, 0xCCFFFFFF, true));
+        kind.addView(new PulseWave(activity), new LinearLayout.LayoutParams(dp(80), dp(32)));
+        LinearLayout.LayoutParams kindParams = new LinearLayout.LayoutParams(-1, -2);
+        kindParams.topMargin = dp(10);
+        this.screen.addView(kind, kindParams);
+        int min = Math.min(dp(430), activity.getResources().getDisplayMetrics().widthPixels - dp(44));
         this.microphoneRow = new LinearLayout(activity);
-        this.microphoneRow.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams layoutParams4 = new LinearLayout.LayoutParams(min, -2);
-        layoutParams4.topMargin = dp(10);
-        this.screen.addView(this.microphoneRow, layoutParams4);
-        this.screen.addView(new View(activity), new LinearLayout.LayoutParams(1, 0, 1.3f));
+        this.microphoneRow.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams microphoneParams = new LinearLayout.LayoutParams(min, -2);
+        microphoneParams.topMargin = dp(10);
+        this.screen.addView(this.microphoneRow, microphoneParams);
+        this.screen.addView(new View(activity), new LinearLayout.LayoutParams(1, 0, 1.0f));
         this.controls = new LinearLayout(activity);
         this.controls.setGravity(Gravity.CENTER);
         this.screen.addView(this.controls, new LinearLayout.LayoutParams(min, -2));
-        this.dialog.setContentView(this.screen);
+        this.dialog.setContentView(root);
         this.dialog.setCanceledOnTouchOutside(false);
+    }
+
+    /** Мягкие кольца, расходящиеся от фото (как «пульс» вызова). */
+    private final class RingPulse extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        RingPulse(Activity context) {
+            super(context);
+            setImportantForAccessibility(2);
+            this.paint.setStyle(Paint.Style.STROKE);
+            this.paint.setStrokeWidth(CallScreen.this.dp(2));
+            this.paint.setColor(0xFFFFFFFF);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            boolean animated = ValueAnimator.areAnimatorsEnabled();
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float inner = CallScreen.this.dp(74);
+            float outer = Math.min(cx, cy) - CallScreen.this.dp(2);
+            long now = animated ? SystemClock.uptimeMillis() : 0;
+            for (int i = 0; i < 3; i++) {
+                float t = ((now / 1800f) + i / 3f) % 1f;
+                this.paint.setAlpha(Math.round(150 * (1f - t)));
+                canvas.drawCircle(cx, cy, inner + (outer - inner) * t, this.paint);
+            }
+            if (animated && isShown()) {
+                postInvalidateDelayed(32L);
+            }
+        }
     }
 
     public int dp(int value) {
