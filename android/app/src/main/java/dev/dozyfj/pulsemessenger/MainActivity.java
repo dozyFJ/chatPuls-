@@ -358,6 +358,7 @@ public final class MainActivity extends Activity {
         getWindow().setSoftInputMode(16);
         this.store = ChatStore.get(this);
         this.callHistory = new CallHistory(this.preferences);
+        CallScreen.useTheme(palette().dark, pastel()); // экран звонка в цветах выбранной темы
         this.calls = new PulseCalls(this, () -> {
                 PulseCalls.Account currentCallAccount;
                 currentCallAccount = MainActivity.this.currentCallAccount();
@@ -8367,7 +8368,7 @@ public final class MainActivity extends Activity {
                 play.setOnClickListener(v -> playVoice(message.audio()));
                 bubble.addView(play);
             }
-            String suffix = message.status() == 1 ? "В очереди" : message.status() == 2 ? "Не отправлено · нажмите для действий" : message.status() == 3 ? "Только на устройстве" : "";
+            String suffix = message.status() == 1 ? "В очереди" : message.status() == 2 ? failReason(message) + " · нажмите" : message.status() == 3 ? "Только на устройстве" : "";
             if (!suffix.isEmpty()) {
                 TextView state = text(suffix, 11, muted(), false);
                 state.setPadding(0, dp(4.0f), 0, 0);
@@ -8747,8 +8748,38 @@ public final class MainActivity extends Activity {
         this.selectionCount.setText("Выбрано: " + this.selected.size());
     }
 
+    /** Почему сообщение не отправлено (код ответа сервера, сохранённый в sync). */
+    private String failReason(ChatStore.Message message) {
+        int code = this.preferences.getInt("fail|" + owner() + "|" + message.id(), 0);
+        switch (code) {
+            case 404:
+                return "Не доставлено: @" + message.to() + " нет на этом сервере";
+            case 413:
+                return "Не отправлено: слишком большое";
+            case 400:
+                return "Не отправлено: сервер отклонил";
+            default:
+                return "Не отправлено";
+        }
+    }
+
     private void messageActions(final ChatStore.Message message) {
         final String currentOwner = owner();
+        if (this.preferences.getInt("fail|" + currentOwner + "|" + message.id(), 0) == 404) {
+            showDialog(new SheetBuilder().setTitle("@" + message.to() + " не найден")
+                    .setMessage("На сервере, к которому вы подключены, нет пользователя @" + message.to() + ". Аккаунты на разных серверах не видят друг друга: "
+                            + "собеседник должен зарегистрироваться на вашем сервере (Настройки → Сервер → «Поделиться подключением») или вы — на его. Потом нажмите «Повторить».")
+                    .setPositiveButton("Повторить", (d, w) -> {
+                        this.store.retry(currentOwner, message);
+                        sync();
+                        refreshMessages();
+                    })
+                    .setNegativeButton("Удалить", (d, w) -> {
+                        this.store.removeUnsent(currentOwner, message);
+                        refreshMessages();
+                    }).create());
+            return;
+        }
         actionSheet("Сообщение", new String[]{"Повторить", "Удалить"}, (ignored, which) -> {
             if (which == 0) {
                 this.store.retry(currentOwner, message);
@@ -9275,10 +9306,137 @@ public final class MainActivity extends Activity {
             }
 
         });
+        Button findLan = button("Найти серверы в Wi-Fi", false);
+        card.addView(findLan, new LinearLayout.LayoutParams(-1, -2));
+        findLan.setOnClickListener(v -> discoverLanServers());
         Button adminKey = button("Ключ администратора", false);
         card.addView(adminKey, new LinearLayout.LayoutParams(-1, -2));
         adminKey.setOnClickListener(v -> showAdminKey());
         refreshHostControls();
+    }
+
+    /** Поиск серверов chatPuls в той же Wi-Fi сети (mDNS): нажал — подключился, без ссылки. */
+    private void discoverLanServers() {
+        final android.net.nsd.NsdManager nsd = (android.net.nsd.NsdManager) getSystemService(NSD_SERVICE);
+        if (nsd == null) {
+            Toast.makeText(this, "Поиск в сети недоступен на этом телефоне", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(1);
+        LinearLayout panel = column();
+        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
+        panel.addView(text("Серверы в вашей сети", 20, ink(), true));
+        final TextView status = text("Ищем серверы chatPuls в этой Wi-Fi сети…", 13, muted(), false);
+        status.setPadding(0, dp(4.0f), 0, dp(10.0f));
+        panel.addView(status);
+        final LinearLayout list = column();
+        panel.addView(list, new LinearLayout.LayoutParams(-1, -2));
+        final java.util.Set<String> seen = new java.util.HashSet<>();
+        final java.util.ArrayDeque<android.net.nsd.NsdServiceInfo> queue = new java.util.ArrayDeque<>();
+        final boolean[] resolving = {false};
+        final boolean[] open = {true};
+        final Runnable[] next = new Runnable[1];
+        // Старый API умеет резолвить только по одному сервису за раз — идём очередью.
+        next[0] = () -> {
+            if (!open[0] || resolving[0] || queue.isEmpty()) {
+                return;
+            }
+            resolving[0] = true;
+            android.net.nsd.NsdServiceInfo found = queue.poll();
+            try {
+                nsd.resolveService(found, new android.net.nsd.NsdManager.ResolveListener() {
+                    @Override
+                    public void onResolveFailed(android.net.nsd.NsdServiceInfo serviceInfo, int errorCode) {
+                        MainActivity.this.handler.post(() -> {
+                            resolving[0] = false;
+                            next[0].run();
+                        });
+                    }
+
+                    @Override
+                    public void onServiceResolved(android.net.nsd.NsdServiceInfo info) {
+                        String host = info.getHost() == null ? "" : info.getHost().getHostAddress();
+                        byte[] raw = info.getAttributes() == null ? null : info.getAttributes().get("fp");
+                        String fp = raw == null ? "" : new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+                        final String url = host.isEmpty() || host.contains(":") || fp.isEmpty() ? null
+                                : "https://" + host + ":" + info.getPort() + "#sha256=" + fp;
+                        final String name = info.getServiceName();
+                        MainActivity.this.handler.post(() -> {
+                            resolving[0] = false;
+                            if (open[0] && url != null && seen.add(url)) {
+                                status.setText("Нажмите на сервер, чтобы подключиться, затем войдите или зарегистрируйтесь.");
+                                LinearLayout row = column();
+                                row.setPadding(dp(14.0f), dp(12.0f), dp(14.0f), dp(12.0f));
+                                row.setBackground(new RippleDrawable(ColorStateList.valueOf(MainActivity.this.dark ? 0x22FFFFFF : 0x1A000000), card(), null));
+                                row.addView(text(name, 16, ink(), true));
+                                row.addView(text(url.substring(8, url.indexOf('#')), 12, muted(), false));
+                                pop(row, 0.97f);
+                                row.setOnClickListener(v -> {
+                                    sheet.dismiss();
+                                    selectServer(url);
+                                    Toast.makeText(MainActivity.this, "Подключено к «" + name + "». Войдите или зарегистрируйтесь.", Toast.LENGTH_LONG).show();
+                                });
+                                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+                                rowParams.bottomMargin = dp(8.0f);
+                                list.addView(row, rowParams);
+                            }
+                            next[0].run();
+                        });
+                    }
+                });
+            } catch (RuntimeException e) {
+                resolving[0] = false;
+            }
+        };
+        final android.net.nsd.NsdManager.DiscoveryListener discovery = new android.net.nsd.NsdManager.DiscoveryListener() {
+            @Override
+            public void onStartDiscoveryFailed(String serviceType, int errorCode) {
+                MainActivity.this.handler.post(() -> status.setText("Не удалось начать поиск. Проверьте Wi-Fi."));
+            }
+
+            @Override
+            public void onStopDiscoveryFailed(String serviceType, int errorCode) {
+            }
+
+            @Override
+            public void onDiscoveryStarted(String serviceType) {
+            }
+
+            @Override
+            public void onDiscoveryStopped(String serviceType) {
+            }
+
+            @Override
+            public void onServiceFound(android.net.nsd.NsdServiceInfo serviceInfo) {
+                MainActivity.this.handler.post(() -> {
+                    queue.add(serviceInfo);
+                    next[0].run();
+                });
+            }
+
+            @Override
+            public void onServiceLost(android.net.nsd.NsdServiceInfo serviceInfo) {
+            }
+        };
+        try {
+            nsd.discoverServices(PhoneHost.NSD_TYPE, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, discovery);
+        } catch (RuntimeException e) {
+            status.setText("Не удалось начать поиск. Проверьте Wi-Fi.");
+        }
+        this.handler.postDelayed(() -> {
+            if (open[0] && seen.isEmpty()) {
+                status.setText("Пока ничего не найдено. Проверьте, что на телефоне друга запущен сервер (Настройки → Сервер) и вы в одной Wi-Fi сети. Поиск продолжается…");
+            }
+        }, 8000);
+        sheet.setOnDismissListener(d -> {
+            open[0] = false;
+            try {
+                nsd.stopServiceDiscovery(discovery);
+            } catch (RuntimeException ignored) {
+            }
+        });
+        showSheet(sheet, panel);
     }
 
     private static final String[] REPORT_REASONS = {"Спам", "Оскорбления", "Мошенничество", "Неприемлемый контент", "Другое"};
@@ -9953,7 +10111,9 @@ public final class MainActivity extends Activity {
                             throw e;
                         }
                         this.store.markFailed(currentOwner, message);
-                        result = "Есть неотправленные сообщения";
+                        // Запоминаем причину, чтобы показать её под сообщением.
+                        this.preferences.edit().putInt("fail|" + currentOwner + "|" + message.id(), e.code).apply();
+                        result = e.code == 404 ? "@" + message.to() + " нет на этом сервере" : "Есть неотправленные сообщения";
                     }
                     changed = true;
                 }

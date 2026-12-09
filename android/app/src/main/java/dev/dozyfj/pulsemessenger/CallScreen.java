@@ -34,8 +34,17 @@ final class CallScreen {
     private final LinearLayout screen;
     final TextView status;
 
-    // Пастельные цвета фона, если у собеседника нет фото (как аватары в приложении).
-    private static final int[] TINTS = {0xFF2E7D6B, 0xFF2E6DA8, 0xFFB06A2E, 0xFFA8443F, 0xFF6750A4, 0xFF984061, 0xFF00838F};
+    // Цвета текущей темы приложения (тёмные тона палитры): accent, onAccent, accentPill, primaryContainer, … containerHigh.
+    // Задаёт MainActivity через useTheme(); по умолчанию — «Океан».
+    private static int[] theme = {0xFF9CCAFF, 0xFF003258, 0xFFA9D1FF, 0xFF00497D, 0xFFCFE5FF, 0xFF2B4A66, 0xFF101418, 0xFF181C20, 0xFF1C2024, 0xFF262A2F};
+    private static boolean pastel = true;
+
+    static void useTheme(int[] darkTones, boolean pastelColors) {
+        theme = darkTones;
+        pastel = pastelColors;
+    }
+
+    private static final int ACCEPT = 0xFF27744C;
 
     /**
      * Экран звонка-заставка: фото собеседника размытым фоном на весь экран (или цветной градиент),
@@ -45,7 +54,7 @@ final class CallScreen {
         this.activity = activity;
         this.dialog = new Dialog(activity, android.R.style.Theme_Material_NoActionBar);
         String name = str.trim().isEmpty() ? "?" : str;
-        int tint = TINTS[Math.floorMod(name.hashCode(), TINTS.length)];
+        int tint = theme[3]; // primaryContainer темы — фон и круг без фото
         android.widget.FrameLayout root = new android.widget.FrameLayout(activity);
         root.setBackgroundColor(BACKGROUND);
         // Фон: размытое фото (уменьшаем до ~32px и растягиваем + RenderEffect на Android 12+) или градиент цвета аватара.
@@ -61,7 +70,7 @@ final class CallScreen {
             root.addView(backdrop, new android.widget.FrameLayout.LayoutParams(-1, -1));
         } else {
             View backdrop = new View(activity);
-            backdrop.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{tint, BACKGROUND}));
+            backdrop.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{tint, theme[6]}));
             root.addView(backdrop, new android.widget.FrameLayout.LayoutParams(-1, -1));
         }
         View shade = new View(activity);
@@ -81,10 +90,10 @@ final class CallScreen {
         View avatar;
         GradientDrawable round = new GradientDrawable();
         round.setShape(GradientDrawable.OVAL);
-        round.setColor(tint);
-        round.setStroke(dp(3), 0xCCFFFFFF);
+        round.setColor(pastel ? theme[2] : theme[0]);
+        round.setStroke(dp(3), theme[0]);
         if (bitmap == null) {
-            avatar = label(name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT), 56, -1, true);
+            avatar = label(name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT), 56, theme[1], true);
         } else {
             ImageView photo = new ImageView(activity);
             photo.setImageBitmap(bitmap);
@@ -140,7 +149,7 @@ final class CallScreen {
             setImportantForAccessibility(2);
             this.paint.setStyle(Paint.Style.STROKE);
             this.paint.setStrokeWidth(CallScreen.this.dp(2));
-            this.paint.setColor(0xFFFFFFFF);
+            this.paint.setColor(theme[0]); // кольца цвета акцента темы
         }
 
         @Override
@@ -186,7 +195,10 @@ final class CallScreen {
     }
 
     Button action(String name, int color, Runnable run) {
-        Button action = control(name, color, run);
+        Button action = control(name, color == ACCEPT ? (pastel ? theme[2] : theme[0]) : color, run);
+        if (color == ACCEPT) {
+            action.setTextColor(theme[1]); // «Принять» — заливкой акцента темы
+        }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(54), 1.0f);
         params.setMargins(dp(5), 0, dp(5), 0);
         this.controls.addView(action, params);
@@ -194,7 +206,7 @@ final class CallScreen {
     }
 
     Button microphone(Runnable run) {
-        Button action = control("Микрофон вкл.", 0xFF34373A, run);
+        Button action = control("Микрофон вкл.", theme[9], run);
         action.setPadding(dp(16), 0, dp(16), 0);
         this.microphoneRow.addView(action, new LinearLayout.LayoutParams(-2, dp(48)));
         return action;
@@ -220,7 +232,7 @@ final class CallScreen {
             super(context);
             this.paint = new Paint(1);
             setImportantForAccessibility(2);
-            this.paint.setColor(0xFFD4D7DB);
+            this.paint.setColor(theme[0]);
             this.paint.setStrokeWidth(CallScreen.this.dp(3));
             this.paint.setStrokeCap(Paint.Cap.ROUND);
         }

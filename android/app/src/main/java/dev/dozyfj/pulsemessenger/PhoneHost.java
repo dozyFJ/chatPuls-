@@ -23,6 +23,9 @@ final class PhoneHost {
     private final Set<Runnable> listeners = new LinkedHashSet();
     private Phase phase = Phase.STOPPED;
     private String fingerprint = "";
+    // Объявление сервера в локальной сети (mDNS/NSD), чтобы друзья находили его без ссылки.
+    static final String NSD_TYPE = "_chatpuls._tcp";
+    private android.net.nsd.NsdManager.RegistrationListener nsdListener;
 
     enum Phase {
         STOPPED,
@@ -114,6 +117,7 @@ final class PhoneHost {
             this.fingerprint = pin;
             this.port = actualPort;
             this.phase = Phase.RUNNING;
+            advertise();
             changed();
 
         });
@@ -144,6 +148,7 @@ final class PhoneHost {
                 return;
             }
             this.service = null;
+            unadvertise();
             this.fingerprint = "";
             if (this.phase != Phase.ERROR) {
                 this.phase = Phase.STOPPED;
@@ -151,6 +156,55 @@ final class PhoneHost {
             changed();
 
         });
+    }
+
+    private void advertise() {
+        unadvertise();
+        try {
+            android.net.nsd.NsdManager nsd = (android.net.nsd.NsdManager) this.context.getSystemService(Context.NSD_SERVICE);
+            if (nsd == null) {
+                return;
+            }
+            android.net.nsd.NsdServiceInfo info = new android.net.nsd.NsdServiceInfo();
+            info.setServiceName("chatPuls · " + android.os.Build.MODEL);
+            info.setServiceType(NSD_TYPE);
+            info.setPort(this.port);
+            info.setAttribute("fp", this.fingerprint); // отпечаток сертификата — клиент подключится с пиннингом
+            this.nsdListener = new android.net.nsd.NsdManager.RegistrationListener() {
+                @Override
+                public void onRegistrationFailed(android.net.nsd.NsdServiceInfo serviceInfo, int errorCode) {
+                }
+
+                @Override
+                public void onUnregistrationFailed(android.net.nsd.NsdServiceInfo serviceInfo, int errorCode) {
+                }
+
+                @Override
+                public void onServiceRegistered(android.net.nsd.NsdServiceInfo serviceInfo) {
+                }
+
+                @Override
+                public void onServiceUnregistered(android.net.nsd.NsdServiceInfo serviceInfo) {
+                }
+            };
+            nsd.registerService(info, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, this.nsdListener);
+        } catch (RuntimeException e) {
+            this.nsdListener = null;
+        }
+    }
+
+    private void unadvertise() {
+        if (this.nsdListener == null) {
+            return;
+        }
+        try {
+            android.net.nsd.NsdManager nsd = (android.net.nsd.NsdManager) this.context.getSystemService(Context.NSD_SERVICE);
+            if (nsd != null) {
+                nsd.unregisterService(this.nsdListener);
+            }
+        } catch (RuntimeException ignored) {
+        }
+        this.nsdListener = null;
     }
 
     String localUrl() {
