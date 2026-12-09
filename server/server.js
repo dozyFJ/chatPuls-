@@ -44,6 +44,9 @@ export async function createServer({ file, adminToken }) {
   state.nextCommunity ??= 1;
   state.communityPosts ??= [];
   state.nextCommunityPost ??= 1;
+  state.reactions ??= {};
+  state.comments ??= [];
+  state.nextComment ??= 1;
   // Демо-сообщества: включаются переменной окружения LUNAX_DEMO=1 (один раз, если сообществ ещё нет).
   if (process.env.LUNAX_DEMO === '1' && state.communities.length === 0) {
     const demo = [['chatPuls Чат', 0, 'Общий чат пользователей chatPuls: знакомства и болтовня.'], ['Геймеры', 1, 'Во что играем, ищем тиммейтов.'],
@@ -245,6 +248,70 @@ export async function createServer({ file, adminToken }) {
         return { code: 200, body: { ...post, communityName: community.name, category: community.category } };
       });
       return reply(res, result.code, result.body);
+    }
+    // Реакции и комментарии к записям: kind = 'post' (стена) или 'cpost' (сообщество).
+    const reactionTypes = ['like', 'dislike', 'love', 'fire', 'laugh', 'wow'];
+    const canSeeTarget = (kind, id) => {
+      if (kind === 'post') {
+        const post = state.posts.find(p => p.id === id);
+        return Boolean(post && canSee(user, post.author, post.audience));
+      }
+      if (kind === 'cpost') {
+        const post = state.communityPosts.find(p => p.id === id);
+        const community = post && state.communities.find(c => c.id === post.community);
+        return Boolean(community && community.members.includes(user));
+      }
+      return false;
+    };
+    const summary = (kind, id) => {
+      const map = state.reactions[`${kind}:${id}`] || {};
+      const counts = {};
+      for (const value of Object.values(map)) counts[value] = (counts[value] || 0) + 1;
+      return { id, counts, mine: map[user] || null, comments: state.comments.filter(c => c.kind === kind && c.target === id).length };
+    };
+    if (method === 'GET' && path === '/v1/reactions') {
+      const kind = url.searchParams.get('kind');
+      const ids = (url.searchParams.get('ids') || '').split(',').filter(Boolean).slice(0, 100).map(Number);
+      if (!['post', 'cpost'].includes(kind) || ids.some(n => !Number.isInteger(n))) return reply(res, 400, { error: 'invalid request' });
+      return reply(res, 200, { items: ids.filter(id => canSeeTarget(kind, id)).map(id => summary(kind, id)) });
+    }
+    if (method === 'POST' && path === '/v1/reactions') {
+      const input = await json(req, res);
+      if (!input) return;
+      const { kind, id, reaction } = input;
+      if (!['post', 'cpost'].includes(kind) || !Number.isInteger(id) || (reaction !== null && !reactionTypes.includes(reaction)))
+        return reply(res, 400, { error: 'invalid reaction' });
+      if (!canSeeTarget(kind, id)) return reply(res, 404, { error: 'not found' });
+      await change(next => {
+        const key = `${kind}:${id}`;
+        next.reactions[key] ??= {};
+        if (reaction === null || next.reactions[key][user] === reaction) delete next.reactions[key][user];
+        else next.reactions[key][user] = reaction;
+      });
+      return reply(res, 200, summary(kind, id));
+    }
+    if (method === 'GET' && path === '/v1/comments') {
+      const kind = url.searchParams.get('kind');
+      const id = Number(url.searchParams.get('id'));
+      if (!['post', 'cpost'].includes(kind) || !Number.isInteger(id)) return reply(res, 400, { error: 'invalid request' });
+      if (!canSeeTarget(kind, id)) return reply(res, 404, { error: 'not found' });
+      const comments = state.comments.filter(c => c.kind === kind && c.target === id && !Object.hasOwn(state.banned, c.author))
+        .slice(-200).map(c => ({ id: c.id, author: c.author, text: c.text, time: c.time }));
+      return reply(res, 200, { comments });
+    }
+    if (method === 'POST' && path === '/v1/comments') {
+      const input = await json(req, res);
+      if (!input) return;
+      const text = typeof input.text === 'string' ? input.text.trim() : '';
+      if (!['post', 'cpost'].includes(input.kind) || !Number.isInteger(input.id) || !text || text.length > 1000)
+        return reply(res, 400, { error: 'invalid comment' });
+      if (!canSeeTarget(input.kind, input.id)) return reply(res, 404, { error: 'not found' });
+      const comment = await change(next => {
+        const item = { id: next.nextComment++, kind: input.kind, target: input.id, author: user, text, time: Date.now() };
+        next.comments.push(item);
+        return item;
+      });
+      return reply(res, 200, { id: comment.id, author: user, text, time: comment.time });
     }
     if (method === 'GET' && path === '/v1/communities/feed') {
       const mineIds = new Set(state.communities.filter(c => c.members.includes(user)).map(c => c.id));

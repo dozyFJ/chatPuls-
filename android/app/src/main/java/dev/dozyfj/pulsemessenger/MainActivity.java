@@ -3871,6 +3871,7 @@ public final class MainActivity extends Activity {
             }
             return;
         }
+        final java.util.Map<Long, LinearLayout> footers = new java.util.LinkedHashMap<>();
         for (int i = 0; i < posts.length(); i++) {
             JSONObject post = posts.optJSONObject(i);
             if (post == null) {
@@ -3901,6 +3902,7 @@ public final class MainActivity extends Activity {
             TextView body = text(post.optString("text"), 15, ink(), false);
             body.setPadding(0, dp(10.0f), 0, 0);
             card.addView(body);
+            footers.put(id, postFooter(card, "post", id));
             if (mine) {
                 card.setOnLongClickListener(v -> {
                     showDialog(new SheetBuilder().setTitle("Удалить запись?").setNegativeButton("Отмена", null)
@@ -3914,6 +3916,7 @@ public final class MainActivity extends Activity {
                 });
             }
         }
+        loadReactions("post", footers);
     }
 
     /** Поле новой записи с выбором, кому она видна. */
@@ -4076,6 +4079,211 @@ public final class MainActivity extends Activity {
         TextView body = text(post.optString("text"), 15, ink(), false);
         body.setPadding(0, dp(10.0f), 0, 0);
         card.addView(body);
+        long id = post.optLong("id");
+        LinearLayout footer = postFooter(card, "cpost", id);
+        if (id > 0) {
+            java.util.Map<Long, LinearLayout> one = new java.util.HashMap<>();
+            one.put(id, footer);
+            loadReactions("cpost", one);
+        }
+    }
+
+    // ---- Реакции и комментарии к записям ----
+    private static final String[] REACTION_KEYS = {"love", "fire", "laugh", "wow"};
+    private static final String[] REACTION_EMOJI = {"❤️", "🔥", "😂", "😮"};
+
+    /** Нижняя строка записи: лайк, дизлайк, комментарии, «+» реакция; числа приходят с сервера. */
+    private LinearLayout postFooter(LinearLayout card, final String kind, final long id) {
+        LinearLayout footer = new LinearLayout(this);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(40.0f));
+        params.topMargin = dp(10.0f);
+        card.addView(footer, params);
+        try {
+            // Тестовые записи (id ≤ 0) — правдоподобные числа без сервера.
+            JSONObject fake = new JSONObject().put("counts", new JSONObject().put("like", (int) (Math.abs(id) * 7 % 40) + 3)
+                    .put("fire", (int) (Math.abs(id) * 3 % 9))).put("comments", (int) (Math.abs(id) * 5 % 12)).put("mine", JSONObject.NULL);
+            applyReactions(footer, kind, id, id > 0 ? new JSONObject().put("counts", new JSONObject()).put("comments", 0).put("mine", JSONObject.NULL) : fake);
+        } catch (JSONException ignored) {
+        }
+        return footer;
+    }
+
+    private TextView reactionChip(String label, int icon, boolean on) {
+        TextView chip = text(label, 13, on ? onAccent() : ink(), true);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setPadding(dp(icon != 0 ? 10.0f : 12.0f), 0, dp(12.0f), 0);
+        chip.setBackground(on ? accentPill(16) : surface(secondaryContainer(), 16, 0));
+        if (icon != 0) {
+            Drawable drawable = getDrawable(icon).mutate();
+            drawable.setTint(on ? onAccent() : ink());
+            drawable.setBounds(0, 0, dp(16.0f), dp(16.0f));
+            chip.setCompoundDrawablesRelative(drawable, null, null, null);
+            chip.setCompoundDrawablePadding(dp(5.0f));
+        }
+        chip.setFocusable(true);
+        pop(chip, 0.9f);
+        return chip;
+    }
+
+    private void applyReactions(final LinearLayout footer, final String kind, final long id, JSONObject summary) {
+        footer.removeAllViews();
+        JSONObject counts = summary.optJSONObject("counts");
+        if (counts == null) {
+            counts = new JSONObject();
+        }
+        String mine = summary.isNull("mine") ? null : summary.optString("mine", null);
+        TextView like = reactionChip(String.valueOf(counts.optInt("like")), R.drawable.ic_like, "like".equals(mine));
+        like.setContentDescription("Нравится");
+        like.setOnClickListener(v -> react(footer, kind, id, "like"));
+        footer.addView(like, chipParams());
+        TextView dislike = reactionChip(String.valueOf(counts.optInt("dislike")), R.drawable.ic_dislike, "dislike".equals(mine));
+        dislike.setContentDescription("Не нравится");
+        dislike.setOnClickListener(v -> react(footer, kind, id, "dislike"));
+        footer.addView(dislike, chipParams());
+        for (int i = 0; i < REACTION_KEYS.length; i++) {
+            int count = counts.optInt(REACTION_KEYS[i]);
+            if (count > 0 || REACTION_KEYS[i].equals(mine)) {
+                final String key = REACTION_KEYS[i];
+                TextView chip = reactionChip(REACTION_EMOJI[i] + " " + count, 0, key.equals(mine));
+                chip.setOnClickListener(v -> react(footer, kind, id, key));
+                footer.addView(chip, chipParams());
+            }
+        }
+        TextView more = reactionChip("+", 0, false);
+        more.setContentDescription("Реакция");
+        more.setOnClickListener(v -> {
+            String[] labels = new String[REACTION_KEYS.length];
+            for (int i = 0; i < labels.length; i++) {
+                labels[i] = REACTION_EMOJI[i];
+            }
+            actionSheet("Реакция", labels, (d, which) -> react(footer, kind, id, REACTION_KEYS[which]));
+        });
+        footer.addView(more, chipParams());
+        footer.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1.0f));
+        TextView comments = reactionChip(String.valueOf(summary.optInt("comments")), R.drawable.ic_chat_empty, false);
+        comments.setContentDescription("Комментарии");
+        comments.setOnClickListener(v -> openComments(footer, kind, id));
+        footer.addView(comments, new LinearLayout.LayoutParams(-2, dp(32.0f)));
+    }
+
+    private LinearLayout.LayoutParams chipParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(32.0f));
+        params.setMarginEnd(dp(6.0f));
+        return params;
+    }
+
+    private void react(final LinearLayout footer, final String kind, final long id, String reaction) {
+        if (id <= 0) {
+            Toast.makeText(this, "Это тестовая запись", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            serverCall("/v1/reactions", new JSONObject().put("kind", kind).put("id", id).put("reaction", reaction),
+                    result -> applyReactions(footer, kind, id, result), null);
+        } catch (JSONException ignored) {
+        }
+    }
+
+    private void loadReactions(final String kind, final java.util.Map<Long, LinearLayout> footers) {
+        StringBuilder ids = new StringBuilder();
+        for (Long id : footers.keySet()) {
+            if (id > 0) {
+                ids.append(ids.length() == 0 ? "" : ",").append(id);
+            }
+        }
+        if (ids.length() == 0 || !onlineAccount()) {
+            return;
+        }
+        serverCall("/v1/reactions?kind=" + kind + "&ids=" + ids, null, result -> {
+            JSONArray items = result.optJSONArray("items");
+            for (int i = 0; items != null && i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                LinearLayout footer = item == null ? null : footers.get(item.optLong("id"));
+                if (footer != null) {
+                    applyReactions(footer, kind, item.optLong("id"), item);
+                }
+            }
+        }, null);
+    }
+
+    /** Комментарии к записи — нижним листом: список и поле ввода. */
+    private void openComments(final LinearLayout footer, final String kind, final long id) {
+        if (id <= 0) {
+            Toast.makeText(this, "Это тестовая запись", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(1);
+        LinearLayout panel = column();
+        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(20.0f));
+        panel.addView(text("Комментарии", 20, ink(), true));
+        final LinearLayout list = column();
+        ScrollView scroller = new ScrollView(this);
+        scroller.addView(list);
+        panel.addView(scroller, new LinearLayout.LayoutParams(-1, dp(280.0f)));
+        TextView loading = text("Загрузка…", 14, muted(), false);
+        loading.setPadding(0, dp(10.0f), 0, 0);
+        list.addView(loading);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        final EditText input = field("Написать комментарий…", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1000)});
+        row.addView(input, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        Button send = iconOnly(button("", true), R.drawable.ic_send, 20, onAccent());
+        row.addView(send, new LinearLayout.LayoutParams(dp(52.0f), dp(48.0f)));
+        panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        final Runnable reload = () -> serverCall("/v1/comments?kind=" + kind + "&id=" + id, null, result -> {
+            list.removeAllViews();
+            JSONArray comments = result.optJSONArray("comments");
+            if (comments == null || comments.length() == 0) {
+                TextView empty = text("Пока нет комментариев. Будьте первым!", 14, muted(), false);
+                empty.setPadding(0, dp(10.0f), 0, 0);
+                list.addView(empty);
+                return;
+            }
+            for (int i = 0; i < comments.length(); i++) {
+                JSONObject c = comments.optJSONObject(i);
+                if (c == null) {
+                    continue;
+                }
+                LinearLayout item = new LinearLayout(this);
+                item.setPadding(0, dp(8.0f), 0, dp(8.0f));
+                String author = c.optString("author");
+                FrameLayout avatar = chatAvatar(author);
+                LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(32.0f), dp(32.0f));
+                avatarParams.setMarginEnd(dp(10.0f));
+                item.addView(avatar, avatarParams);
+                LinearLayout texts = column();
+                texts.addView(text((author.equals(user()) ? "Вы" : "@" + author) + " · "
+                        + DateUtils.getRelativeTimeSpanString(c.optLong("time"), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS), 12, muted(), true));
+                texts.addView(text(c.optString("text"), 15, ink(), false));
+                item.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
+                list.addView(item);
+            }
+            scroller.post(() -> scroller.fullScroll(View.FOCUS_DOWN));
+        }, () -> {
+            list.removeAllViews();
+            list.addView(text("Нет связи с сервером", 14, muted(), false));
+        });
+        send.setOnClickListener(v -> {
+            String value = input.getText().toString().trim();
+            if (value.isEmpty()) {
+                return;
+            }
+            try {
+                serverCall("/v1/comments", new JSONObject().put("kind", kind).put("id", id).put("text", value), result -> {
+                    input.setText("");
+                    reload.run();
+                    java.util.Map<Long, LinearLayout> one = new java.util.HashMap<>();
+                    one.put(id, footer);
+                    loadReactions(kind, one); // обновить счётчик комментариев на карточке
+                }, null);
+            } catch (JSONException ignored) {
+            }
+        });
+        reload.run();
+        showSheet(sheet, panel);
     }
 
     /** Новая публикация в сообществе (только для участников). */

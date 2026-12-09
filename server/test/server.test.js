@@ -310,3 +310,38 @@ test('community posts: members only, feed from joined communities', async () => 
     await f.cleanup();
   }
 });
+
+test('reactions and comments on wall and community posts', async () => {
+  const f = await fixture();
+  const base = await f.start();
+  try {
+    const register = username => request(base, '/v1/register', { method: 'POST', data: { username, password: 'password-123' } });
+    const alice = (await register('alice')).body.token;
+    const bob = (await register('bob')).body.token;
+    const post = (await request(base, '/v1/posts', { method: 'POST', token: alice, data: { text: 'Привет', audience: 'all' } })).body;
+    await request(base, '/v1/follow', { method: 'POST', token: bob, data: { name: 'alice', follow: true } });
+    let r = await request(base, '/v1/reactions', { method: 'POST', token: bob, data: { kind: 'post', id: post.id, reaction: 'like' } });
+    assert.equal(r.body.counts.like, 1);
+    assert.equal(r.body.mine, 'like');
+    r = await request(base, '/v1/reactions', { method: 'POST', token: bob, data: { kind: 'post', id: post.id, reaction: 'fire' } });
+    assert.equal(r.body.counts.like, undefined);
+    assert.equal(r.body.counts.fire, 1);
+    r = await request(base, '/v1/reactions', { method: 'POST', token: bob, data: { kind: 'post', id: post.id, reaction: 'fire' } });
+    assert.equal(r.body.mine, null);
+    assert.equal((await request(base, '/v1/reactions', { method: 'POST', token: bob, data: { kind: 'post', id: post.id, reaction: 'nope' } })).status, 400);
+    assert.equal((await request(base, '/v1/comments', { method: 'POST', token: bob, data: { kind: 'post', id: post.id, text: 'Круто!' } })).status, 200);
+    const comments = (await request(base, `/v1/comments?kind=post&id=${post.id}`, { token: alice })).body.comments;
+    assert.equal(comments.length, 1);
+    assert.equal(comments[0].author, 'bob');
+    const batch = (await request(base, `/v1/reactions?kind=post&ids=${post.id}`, { token: alice })).body.items;
+    assert.equal(batch[0].comments, 1);
+    const club = (await request(base, '/v1/communities', { method: 'POST', token: alice, data: { name: 'Клуб', category: 0 } })).body;
+    const cpost = (await request(base, '/v1/communities/posts', { method: 'POST', token: alice, data: { id: club.id, text: 'Всем привет' } })).body;
+    assert.equal((await request(base, '/v1/comments', { method: 'POST', token: bob, data: { kind: 'cpost', id: cpost.id, text: 'я тут' } })).status, 404);
+    await request(base, '/v1/communities/join', { method: 'POST', token: bob, data: { id: club.id, join: true } });
+    assert.equal((await request(base, '/v1/reactions', { method: 'POST', token: bob, data: { kind: 'cpost', id: cpost.id, reaction: 'love' } })).body.counts.love, 1);
+  } finally {
+    await f.stop();
+    await f.cleanup();
+  }
+});

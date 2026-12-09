@@ -23,7 +23,7 @@ final class PhoneServerStore extends SQLiteOpenHelper {
     private final Context context;
 
     PhoneServerStore(Context context) {
-        super(context.getApplicationContext(), "pulse-host.db", null, 8);
+        super(context.getApplicationContext(), "pulse-host.db", null, 9);
         this.context = context.getApplicationContext();
     }
 
@@ -38,6 +38,42 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         createKeysTable(db);
         createCommunityTables(db);
         createCommunityPostsTable(db);
+        createReactionTables(db);
+    }
+
+    private static void createReactionTables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS reactions (kind TEXT NOT NULL, target INTEGER NOT NULL, name TEXT NOT NULL, reaction TEXT NOT NULL, PRIMARY KEY(kind, target, name))");
+        db.execSQL("CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, target INTEGER NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS comments_target ON comments(kind, target, id)");
+    }
+
+    private static final java.util.List<String> REACTION_TYPES = java.util.Arrays.asList("like", "dislike", "love", "fire", "laugh", "wow");
+
+    private boolean canSeeTarget(SQLiteDatabase db, String user, String kind, long id) throws Exception {
+        if ("post".equals(kind)) {
+            try (Cursor c = db.rawQuery("SELECT author, audience FROM posts WHERE id = ?", new String[]{Long.toString(id)})) {
+                return c.moveToFirst() && canSee(db, user, c.getString(0), c.getString(1));
+            }
+        }
+        if ("cpost".equals(kind)) {
+            return count(db, "SELECT COUNT(*) FROM community_posts p JOIN community_members m ON m.community = p.community WHERE p.id = ? AND m.name = ?", Long.toString(id), user) > 0;
+        }
+        return false;
+    }
+
+    private JSONObject reactionSummary(SQLiteDatabase db, String user, String kind, long id) throws Exception {
+        JSONObject counts = new JSONObject();
+        String mine = null;
+        try (Cursor c = db.rawQuery("SELECT name, reaction FROM reactions WHERE kind = ? AND target = ?", new String[]{kind, Long.toString(id)})) {
+            while (c.moveToNext()) {
+                counts.put(c.getString(1), counts.optInt(c.getString(1)) + 1);
+                if (c.getString(0).equals(user)) {
+                    mine = c.getString(1);
+                }
+            }
+        }
+        return new JSONObject().put("id", id).put("counts", counts).put("mine", mine == null ? JSONObject.NULL : mine)
+                .put("comments", count(db, "SELECT COUNT(*) FROM comments WHERE kind = ? AND target = ?", kind, Long.toString(id)));
     }
 
     private static void createCommunityPostsTable(SQLiteDatabase db) {
@@ -145,6 +181,9 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 8) {
             createCommunityPostsTable(db);
+        }
+        if (oldVersion < 9) {
+            createReactionTables(db);
         }
     }
 
@@ -801,6 +840,93 @@ final class PhoneServerStore extends SQLiteOpenHelper {
                 c.moveToFirst();
                 return communityPost(c);
             }
+        }
+        if (method.equals("GET") && path.equals("/v1/reactions")) {
+            String kind = params.getOrDefault("kind", "");
+            String raw = params.getOrDefault("ids", "");
+            if (!kind.equals("post") && !kind.equals("cpost") || !raw.matches("[0-9]{1,15}(,[0-9]{1,15}){0,99}")) {
+                throw new Failure(400);
+            }
+            JSONArray items = new JSONArray();
+            for (String part : raw.split(",")) {
+                long id = Long.parseLong(part);
+                if (canSeeTarget(db, user, kind, id)) {
+                    items.put(reactionSummary(db, user, kind, id));
+                }
+            }
+            return new JSONObject().put("items", items);
+        }
+        if (method.equals("POST") && path.equals("/v1/reactions")) {
+            String kind = input.optString("kind", "");
+            Object rawId = input.opt("id");
+            Object reaction = input.opt("reaction");
+            boolean clear = reaction == null || reaction == JSONObject.NULL;
+            if ((!kind.equals("post") && !kind.equals("cpost")) || !(rawId instanceof Integer || rawId instanceof Long)
+                    || (!clear && !(reaction instanceof String && REACTION_TYPES.contains(reaction)))) {
+                throw new Failure(400);
+            }
+            long id = ((Number) rawId).longValue();
+            if (!canSeeTarget(db, user, kind, id)) {
+                throw new Failure(404);
+            }
+            String current = null;
+            try (Cursor c = db.rawQuery("SELECT reaction FROM reactions WHERE kind = ? AND target = ? AND name = ?", new String[]{kind, Long.toString(id), user})) {
+                if (c.moveToFirst()) {
+                    current = c.getString(0);
+                }
+            }
+            db.delete("reactions", "kind = ? AND target = ? AND name = ?", new String[]{kind, Long.toString(id), user});
+            if (!clear && !reaction.equals(current)) {
+                ContentValues values = new ContentValues();
+                values.put("kind", kind);
+                values.put("target", id);
+                values.put("name", user);
+                values.put("reaction", (String) reaction);
+                db.insertOrThrow("reactions", null, values);
+            }
+            return reactionSummary(db, user, kind, id);
+        }
+        if (method.equals("GET") && path.equals("/v1/comments")) {
+            String kind = params.getOrDefault("kind", "");
+            String raw = params.getOrDefault("id", "");
+            if ((!kind.equals("post") && !kind.equals("cpost")) || !raw.matches("[0-9]{1,15}")) {
+                throw new Failure(400);
+            }
+            if (!canSeeTarget(db, user, kind, Long.parseLong(raw))) {
+                throw new Failure(404);
+            }
+            JSONArray comments = new JSONArray();
+            try (Cursor c = db.rawQuery("SELECT id, author, body, created FROM comments WHERE kind = ? AND target = ? AND NOT EXISTS (SELECT 1 FROM banned b WHERE b.name = comments.author) ORDER BY id DESC LIMIT 200", new String[]{kind, raw})) {
+                while (c.moveToNext()) {
+                    comments.put(new JSONObject().put("id", c.getLong(0)).put("author", c.getString(1)).put("text", c.getString(2)).put("time", c.getLong(3)));
+                }
+            }
+            JSONArray ordered = new JSONArray();
+            for (int i = comments.length() - 1; i >= 0; i--) {
+                ordered.put(comments.get(i));
+            }
+            return new JSONObject().put("comments", ordered);
+        }
+        if (method.equals("POST") && path.equals("/v1/comments")) {
+            String kind = input.optString("kind", "");
+            Object rawId = input.opt("id");
+            String text = input.optString("text", "").trim();
+            if ((!kind.equals("post") && !kind.equals("cpost")) || !(rawId instanceof Integer || rawId instanceof Long) || text.isEmpty() || text.length() > 1000) {
+                throw new Failure(400);
+            }
+            long id = ((Number) rawId).longValue();
+            if (!canSeeTarget(db, user, kind, id)) {
+                throw new Failure(404);
+            }
+            ContentValues values = new ContentValues();
+            values.put("kind", kind);
+            values.put("target", id);
+            values.put("author", user);
+            values.put("body", text);
+            long now = System.currentTimeMillis();
+            values.put("created", now);
+            long commentId = db.insertOrThrow("comments", null, values);
+            return new JSONObject().put("id", commentId).put("author", user).put("text", text).put("time", now);
         }
         if (method.equals("GET") && path.equals("/v1/communities/feed")) {
             JSONArray posts = new JSONArray();
