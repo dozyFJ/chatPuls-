@@ -6294,6 +6294,28 @@ public final class MainActivity extends Activity {
 
     /** Страница сообщества как сервер в Discord: шапка, каналы-пилюли слайдером, внутри — чат канала или записи. */
     private void showCommunityPage(final JSONObject community) {
+        if (this.openedChannel != null) {
+            // Открытый канал: без баннера сообщества — только «‹ <сообщество>» (назад к стене) и название канала.
+            TextView toWall = text(community.optString("name"), 15, accent(), true);
+            toWall.setSingleLine(true);
+            toWall.setEllipsize(TextUtils.TruncateAt.END);
+            Drawable wallIcon = getDrawable(R.drawable.ic_back).mutate();
+            wallIcon.setTint(accent());
+            wallIcon.setBounds(0, 0, dp(18.0f), dp(18.0f));
+            toWall.setCompoundDrawablesRelative(wallIcon, null, null, null);
+            toWall.setCompoundDrawablePadding(dp(4.0f));
+            toWall.setPadding(dp(4.0f), dp(4.0f), dp(8.0f), dp(4.0f));
+            toWall.setOnClickListener(v -> {
+                this.openedChannel = null;
+                render();
+            });
+            this.content.addView(toWall);
+            TextView channelTitle = text("# " + this.openedChannelName, 20, ink(), true);
+            channelTitle.setPadding(dp(4.0f), dp(2.0f), 0, dp(4.0f));
+            this.content.addView(channelTitle);
+            showCommunityChannel(community, this.openedChannel, this.openedChannelName);
+            return;
+        }
         TextView back = text("Сообщества", 15, accent(), true);
         Drawable backIcon = getDrawable(R.drawable.ic_back).mutate();
         backIcon.setTint(accent());
@@ -6357,26 +6379,6 @@ public final class MainActivity extends Activity {
         }
         if (!joined) {
             emptyState(this.content, R.drawable.ic_community_rail, "Каналы и записи видят только участники. Вступите, чтобы читать и писать.", null, null);
-            return;
-        }
-        if (this.openedChannel != null) {
-            // Открытый канал: «‹ Записи» и чат канала.
-            TextView toWall = text("Записи", 14, accent(), true);
-            Drawable wallIcon = getDrawable(R.drawable.ic_back).mutate();
-            wallIcon.setTint(accent());
-            wallIcon.setBounds(0, 0, dp(16.0f), dp(16.0f));
-            toWall.setCompoundDrawablesRelative(wallIcon, null, null, null);
-            toWall.setCompoundDrawablePadding(dp(4.0f));
-            toWall.setPadding(dp(4.0f), dp(12.0f), dp(8.0f), dp(4.0f));
-            toWall.setOnClickListener(v -> {
-                this.openedChannel = null;
-                render();
-            });
-            this.content.addView(toWall);
-            TextView title = text("# " + this.openedChannelName, 18, ink(), true);
-            title.setPadding(dp(4.0f), dp(2.0f), 0, dp(4.0f));
-            this.content.addView(title);
-            showCommunityChannel(community, this.openedChannel, this.openedChannelName);
             return;
         }
         // Стена сообщества: секция «Каналы» — слайдер карточек, ниже «Записи».
