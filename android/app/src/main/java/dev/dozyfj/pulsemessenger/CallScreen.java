@@ -202,61 +202,57 @@ final class CallScreen {
         return background;
     }
 
-    /** Большая круглая кнопка вызова с трубкой и подписью: «Отклонить»/«Отмена»/«Завершить» — красная, «Принять» — акцент темы. */
+    /** Кнопка вызова — широкая пилюля с трубкой и текстом: «Отклонить»/«Отмена»/«Завершить» — красная, «Принять» — акцент темы. */
     Button action(String name, int color, Runnable run) {
         boolean accept = color == ACCEPT;
-        LinearLayout column = new LinearLayout(this.activity);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setGravity(Gravity.CENTER_HORIZONTAL);
         int fill = accept ? (pastel ? theme[2] : theme[0]) : color;
-        Button action = control("", fill, run);
-        GradientDrawable round = new GradientDrawable();
-        round.setShape(GradientDrawable.OVAL);
-        round.setColor(fill);
-        action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round, null));
+        int ink = accept ? theme[1] : 0xFFFFFFFF;
+        Button action = control(name, fill, run);
+        action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape(fill, 30), null));
+        action.setTextColor(ink);
+        action.setTextSize(16.0f);
+        action.setTypeface(Typeface.DEFAULT, 1);
         android.graphics.drawable.Drawable icon = this.activity.getDrawable(accept ? R.drawable.ic_call_answer : R.drawable.ic_call_decline).mutate();
-        icon.setTint(accept ? theme[1] : 0xFFFFFFFF);
-        action.setForeground(new android.graphics.drawable.InsetDrawable(icon, dp(20)));
+        icon.setTint(ink);
+        icon.setBounds(0, 0, dp(24), dp(24));
+        action.setCompoundDrawablesRelative(icon, null, null, null);
+        action.setCompoundDrawablePadding(dp(10));
+        action.setGravity(Gravity.CENTER);
+        action.setPadding(dp(24), 0, dp(24), 0);
         action.setContentDescription(name);
         action.setElevation(dp(4));
-        column.addView(action, new LinearLayout.LayoutParams(dp(72), dp(72)));
-        TextView caption = label(name, 13, 0xE6FFFFFF, true);
-        caption.setPadding(0, dp(8), 0, 0);
-        column.addView(caption, new LinearLayout.LayoutParams(-2, -2));
-        action.setTag(caption);
         if (accept && ValueAnimator.areAnimatorsEnabled()) {
-            // «Принять» мягко покачивается, пока звонят.
-            ValueAnimator wobble = ValueAnimator.ofFloat(0f, 1f);
-            wobble.setDuration(1400L);
-            wobble.setRepeatCount(ValueAnimator.INFINITE);
-            wobble.addUpdateListener(a -> {
+            // «Принять» мягко подпрыгивает, пока звонят.
+            ValueAnimator bounce = ValueAnimator.ofFloat(0f, 1f);
+            bounce.setDuration(1400L);
+            bounce.setRepeatCount(ValueAnimator.INFINITE);
+            bounce.addUpdateListener(a -> {
                 float t = (float) a.getAnimatedValue();
                 float k = t < 0.35f ? (float) Math.sin(t / 0.35f * Math.PI * 3) * (1f - t / 0.35f) : 0f;
-                action.setRotation(k * 14f);
-                action.setTranslationY(-Math.abs(k) * dp(4));
+                action.setTranslationY(-Math.abs(k) * dp(5));
             });
-            column.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            action.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override
                 public void onViewAttachedToWindow(View v) {
-                    wobble.start();
+                    bounce.start();
                 }
 
                 @Override
                 public void onViewDetachedFromWindow(View v) {
-                    wobble.cancel();
+                    bounce.cancel();
                 }
             });
         }
-        this.controls.addView(column, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(60), 1.0f);
+        params.setMargins(dp(6), 0, dp(6), 0);
+        this.controls.addView(action, params);
         return action;
     }
 
-    /** Новая подпись под круглой кнопкой (например, «Отмена» → «Завершить»). */
+    /** Новый текст кнопки вызова (например, «Отмена» → «Завершить»). */
     void setLabel(Button action, String name) {
+        action.setText(name);
         action.setContentDescription(name);
-        if (action.getTag() instanceof TextView) {
-            ((TextView) action.getTag()).setText(name);
-        }
     }
 
     private Button micButton;
