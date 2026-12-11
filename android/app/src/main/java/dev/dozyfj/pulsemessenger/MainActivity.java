@@ -1587,11 +1587,6 @@ public final class MainActivity extends Activity {
             this.createButton.setText("+  " + label);
             this.createButton.setContentDescription(label);
         }
-        if (showFab) {
-            // Отступ снизу, чтобы плавающая кнопка не закрывала последний чат или реакции под постом.
-            View fabSpace = new View(this);
-            this.content.addView(fabSpace, new LinearLayout.LayoutParams(1, dp(84.0f)));
-        }
         boolean fabWasVisible = this.createButton.getVisibility() == View.VISIBLE;
         this.createButton.setVisibility(showFab ? View.VISIBLE : View.GONE);
         if (showFab && !fabWasVisible) {
@@ -1603,9 +1598,9 @@ public final class MainActivity extends Activity {
         if (!isMainPage() && this.peer == null) {
             this.pullRefreshHint.setVisibility(View.GONE);
         }
-        this.scrollActions.setVisibility((showFab && this.page == 0) ? View.VISIBLE : View.GONE);
+        this.scrollActions.setVisibility(View.GONE); // кнопка «К концу списка» в чатах путала и закрывала аватарки
         this.alphabetRail.setVisibility(View.GONE);
-        int reservedBottom = showFab ? 86 : 12;
+        int reservedBottom = showFab ? 96 : 12; // место под плавающей кнопкой, чтобы она не закрывала последний элемент
         this.content.setPadding(dp(16.0f), dp(12.0f), dp(16.0f), dp(reservedBottom));
         if (this.searchMode && this.peer == null) {
             showSearchResults();
@@ -6171,7 +6166,7 @@ public final class MainActivity extends Activity {
         boolean canMoveUp = hasChatRows && this.scroll.canScrollVertically(-1);
         boolean canMoveDown = hasChatRows && this.scroll.canScrollVertically(1);
         this.scrollUpButton.setVisibility((this.page == 0 && canMoveUp) ? View.VISIBLE : View.GONE);
-        this.scrollDownButton.setVisibility((this.page == 0 && canMoveDown) ? View.VISIBLE : View.GONE);
+        this.scrollDownButton.setVisibility(View.GONE);
         if (this.alphabetRail == null) {
             return;
         }
