@@ -5956,11 +5956,9 @@ public final class MainActivity extends Activity {
         final LinearLayout holder = column();
         parent.addView(holder, new LinearLayout.LayoutParams(-1, -2));
         if (!onlineAccount()) {
-            profileCircles(holder, new ArrayList<>());
             profileFriendTiles(holder, new ArrayList<>(), "Друзья появятся, когда вы войдёте на сервер.");
             return;
         }
-        profileCircles(holder, new ArrayList<>());
         serverCall("/v1/friends", null, result -> {
             holder.removeAllViews();
             List<JSONObject> friends = new ArrayList<>();
@@ -5974,80 +5972,13 @@ public final class MainActivity extends Activity {
             int count = result.optInt("friends");
             meta.setText((shownName.isEmpty() ? "" : "@" + user() + " · ") + count + " " + plural(count, "друг", "друга", "друзей")
                     + " · " + result.optInt("followers") + " " + plural(result.optInt("followers"), "подписчик", "подписчика", "подписчиков"));
-            profileCircles(holder, friends);
             profileFriendTiles(holder, friends, "Друзей пока нет — друзья это взаимные подписки. Найдите людей в поиске.");
         }, () -> {
             holder.removeAllViews();
-            profileCircles(holder, new ArrayList<>());
             profileFriendTiles(holder, new ArrayList<>(), "Нет связи с сервером.");
         });
     }
 
-    /** Ряд кружков как в «Сообществах»: первым — моя история («+», если её нет), дальше друзья. */
-    private void profileCircles(LinearLayout parent, List<JSONObject> friends) {
-        HorizontalScrollView slider = new HorizontalScrollView(this);
-        slider.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
-        row.setPadding(0, dp(10.0f), 0, dp(4.0f));
-        slider.addView(row, new FrameLayout.LayoutParams(-2, -2));
-        boolean mine = hasStory();
-        LinearLayout create = column();
-        create.setGravity(Gravity.CENTER_HORIZONTAL);
-        create.setOnClickListener(v -> {
-            if (hasStory()) {
-                openStory();
-            } else {
-                pickStory();
-            }
-        });
-        pop(create, 0.92f);
-        FrameLayout plus = new FrameLayout(this);
-        plus.setBackground(surface(0, 32, accent()));
-        if (mine) {
-            ImageView preview = new ImageView(this);
-            preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            preview.setClipToOutline(true);
-            preview.setBackground(surface(containerHigh(), 32, 0));
-            loadThumbnail(preview, Uri.parse(this.preferences.getString(storyKey() + "uri", "")), dp(124.0f));
-            FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(-1, -1);
-            pp.setMargins(dp(4.0f), dp(4.0f), dp(4.0f), dp(4.0f));
-            plus.addView(preview, pp);
-        } else {
-            TextView sign = text("+", 26, accent(), true);
-            sign.setGravity(Gravity.CENTER);
-            plus.addView(sign, new FrameLayout.LayoutParams(-1, -1));
-        }
-        create.addView(plus, new LinearLayout.LayoutParams(dp(62.0f), dp(62.0f)));
-        TextView createLabel = text(mine ? "Моя история" : "История", 12, accent(), true);
-        createLabel.setPadding(0, dp(6.0f), 0, 0);
-        create.addView(createLabel);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(76.0f), -2);
-        cp.setMarginEnd(dp(6.0f));
-        row.addView(create, cp);
-        for (final JSONObject friend : friends) {
-            final String name = friend.optString("name");
-            LinearLayout cell = column();
-            cell.setGravity(Gravity.CENTER_HORIZONTAL);
-            cell.setOnClickListener(v -> showUserProfile(name));
-            pop(cell, 0.92f);
-            FrameLayout avatar = chatAvatar(name);
-            GradientDrawable ring = new GradientDrawable();
-            ring.setShape(GradientDrawable.OVAL);
-            ring.setStroke(dp(2.0f), storyRing()[0]);
-            avatar.setForeground(ring);
-            cell.addView(avatar, new LinearLayout.LayoutParams(dp(62.0f), dp(62.0f)));
-            TextView label = text(name, 12, ink(), false);
-            label.setSingleLine(true);
-            label.setEllipsize(TextUtils.TruncateAt.END);
-            label.setGravity(Gravity.CENTER);
-            label.setPadding(0, dp(6.0f), 0, 0);
-            cell.addView(label, new LinearLayout.LayoutParams(-1, -2));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(76.0f), -2);
-            lp.setMarginEnd(dp(6.0f));
-            row.addView(cell, lp);
-        }
-        parent.addView(slider, new LinearLayout.LayoutParams(-1, -2));
-    }
 
     /** «Друзья · N» — плитки 2 в ряд, как сообщества: фото, имя, кто вы друг другу. */
     private void profileFriendTiles(LinearLayout parent, List<JSONObject> friends, String emptyText) {
@@ -6130,7 +6061,8 @@ public final class MainActivity extends Activity {
         }
         if (tilesRow != null && tilesRow.getChildCount() == 1) {
             View spacer = new View(this);
-            LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(0, 1, 1.0f);
+            // Высота -1, как у плитки: иначе ряд меряется по 1px пустышки и одиночная плитка сжимается в линию.
+            LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(0, -1, 1.0f);
             spacerParams.setMarginStart(dp(8.0f));
             tilesRow.addView(spacer, spacerParams);
         }
@@ -7033,7 +6965,8 @@ public final class MainActivity extends Activity {
         }
         if (tilesRow != null && tilesRow.getChildCount() == 1) {
             View spacer = new View(this);
-            LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(0, 1, 1.0f);
+            // Высота -1, как у плитки: иначе ряд меряется по 1px пустышки и одиночная плитка сжимается в линию.
+            LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(0, -1, 1.0f);
             spacerParams.setMarginStart(dp(8.0f));
             tilesRow.addView(spacer, spacerParams);
         }
