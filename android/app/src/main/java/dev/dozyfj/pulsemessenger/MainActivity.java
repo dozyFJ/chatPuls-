@@ -270,7 +270,7 @@ public final class MainActivity extends Activity {
     private static final int FEED_FOLLOWING = 1;
     private static final int FEED_RECS = 2;
     private static final int FEED_LIKES = 3;
-    private static final String[] FEED_TABS = {"Все", "Подписки", "Рекомендации", "Лайки"};
+    private static final String[] FEED_TABS = {"Все", "Подписки", "Рекомендации", "Понравилось"};
     private int feedFilter = FEED_ALL;
     private static final int ALBUM_PICKER = 47;
     private static final String[] SETTINGS_TABS = {"Приложение", "Аккаунт", "Сервер"};
@@ -3155,12 +3155,13 @@ public final class MainActivity extends Activity {
             // Под основными пилюлями — вкладки ленты: Все · Подписки · Рекомендации · Лайки.
             addFeedTabs();
             if (this.feedFilter == FEED_LIKES) {
-                TextView hint = text("Записи, которым вы поставили лайк или реакцию", 13, muted(), false);
-                hint.setPadding(dp(4.0f), 0, 0, dp(8.0f));
+                TextView hint = text("Записи, на которые вы поставили реакцию", 13, muted(), false);
+                hint.setPadding(dp(4.0f), dp(4.0f), 0, dp(4.0f));
                 this.content.addView(hint);
                 showSocialFeed(true, true, true);
             } else {
                 if (this.feedFilter != FEED_RECS) {
+                    profileSectionHeader(this.content, "Истории");
                     showStories(this.content);
                 }
                 showSocialFeed(this.feedFilter != FEED_RECS, this.feedFilter != FEED_FOLLOWING, false);
@@ -7123,26 +7124,33 @@ public final class MainActivity extends Activity {
     /** Вкладки под поиском: Все чаты · Архив. */
     /** Вкладки «Ленты» под пилюлями Вы · Лента: полоска под текстом, листаются вбок. */
     private void addFeedTabs() {
+        // Внутри «Ленты» — пилюли (отличаются от вкладок «Вы · Лента» выше); у каждой свои секции с заголовками.
         HorizontalScrollView strip = new HorizontalScrollView(this);
         strip.setHorizontalScrollBarEnabled(false);
-        strip.setBackground(tabDivider());
         LinearLayout row = new LinearLayout(this);
+        row.setPadding(0, dp(6.0f), 0, dp(2.0f));
         strip.addView(row, new FrameLayout.LayoutParams(-2, -2));
         for (int i = 0; i < FEED_TABS.length; i++) {
             final int filter = i;
             boolean on = this.feedFilter == i;
-            TextView tab = tabLabel(FEED_TABS[i], on);
-            tab.setBackground(on ? tabUnderline() : null);
+            TextView tab = text(FEED_TABS[i], 14, on ? onAccent() : ink(), true);
+            tab.setGravity(Gravity.CENTER);
+            tab.setSingleLine(true);
+            tab.setPadding(dp(16.0f), 0, dp(16.0f), 0);
+            tab.setBackground(on ? accentPill(18) : surface(secondaryContainer(), 18, 0));
+            pop(tab, 0.94f);
             tab.setOnClickListener(v -> {
                 if (this.feedFilter != filter) {
                     this.feedFilter = filter;
                     render();
                 }
             });
-            row.addView(tab, new LinearLayout.LayoutParams(-2, dp(44.0f)));
+            LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-2, dp(36.0f));
+            tabParams.setMarginEnd(dp(8.0f));
+            row.addView(tab, tabParams);
         }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(10.0f);
+        params.bottomMargin = dp(6.0f);
         this.content.addView(strip, params);
     }
 
