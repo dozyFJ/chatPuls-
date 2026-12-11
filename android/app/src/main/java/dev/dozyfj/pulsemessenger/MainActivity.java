@@ -3176,8 +3176,8 @@ public final class MainActivity extends Activity {
             showStories(this.content); // в «Ленте» истории — самым верхом, над поиском
         }
         if (this.feedSection != PROFILE_ALBUM && this.openFolder == null) {
-            addChatSearchPill();
-            addProfileTabs();
+            addProfileTabs(); // поиск — лупой в шапке
+
         }
         if (this.feedSection == PROFILE_ALBUM) {
             showAlbum();
@@ -10461,7 +10461,8 @@ public final class MainActivity extends Activity {
         }
         this.status.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.notificationsButton.setVisibility(View.GONE); // уведомления — в бургере
-        this.searchButton.setVisibility(View.GONE); // поиск — плашкой в чатах
+        // Поиск: в «Чатах» и «Сообществах» — плашкой, в «Профиле» — лупой в шапке (там сверху истории).
+        this.searchButton.setVisibility(mainHeader && this.page == 6 && this.peer == null && !this.searchMode ? View.VISIBLE : View.GONE);
         this.headerAvatar.setVisibility(View.GONE); // кружка профиля в шапке нет: профиль — в доке (0.18.2)
         this.pageMenuButton.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
         if (mainHeader) {
