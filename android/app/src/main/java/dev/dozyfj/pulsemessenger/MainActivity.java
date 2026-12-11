@@ -3182,9 +3182,7 @@ public final class MainActivity extends Activity {
             // «Лента», как в Instagram: истории, публикации друзей и подписок, публикации сообществ, люди.
             // Под основными пилюлями — вкладки ленты: Все · Подписки · Рекомендации · Лайки.
             addFeedTabs();
-            if (this.feedFilter == FEED_ALL || this.feedFilter == FEED_FOLLOWING) {
-                showStories(this.content); // истории — внутри пилюль «Все» и «Подписки», сразу под ними
-            }
+            showStories(this.content); // истории — внутри каждой пилюли (Все, Подписки, Рекомендации, Понравилось), сразу под ними
             if (this.feedFilter == FEED_LIKES) {
                 TextView hint = text("Записи, на которые вы поставили реакцию", 13, muted(), false);
                 hint.setPadding(dp(4.0f), dp(4.0f), 0, dp(4.0f));
