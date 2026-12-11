@@ -8125,7 +8125,7 @@ public final class MainActivity extends Activity {
         List<Object[]> items = new ArrayList<>();
         if (this.page == 0 || this.page == 1) {
             items.add(new Object[]{"Создать чат", R.drawable.ic_send, false});
-            items.add(new Object[]{"Новый контакт", R.drawable.ic_contacts, false});
+            items.add(new Object[]{"Контакты", R.drawable.ic_contacts, false});
             items.add(new Object[]{"Прочитать все", R.drawable.ic_chat_empty, false});
             items.add(new Object[]{this.chatFilter == 2 ? "Все чаты" : "Архив", R.drawable.ic_archive, false});
             if (demoFeed()) {
@@ -8143,14 +8143,19 @@ public final class MainActivity extends Activity {
             items.add(new Object[]{"Новый звонок", R.drawable.ic_audio_call, false});
             items.add(new Object[]{"Обновить", R.drawable.ic_repost, false});
         }
+        items.add(new Object[]{"Уведомления", R.drawable.ic_notification_bell, false});
         items.add(new Object[]{"Настройки", R.drawable.ic_settings, false});
         showDropdown(anchor, items, true, label -> {
+            if ("Уведомления".equals(label)) {
+                showDrawer(true, true);
+                return;
+            }
             switch (label) {
                 case "Создать чат":
                 case "Новый звонок":
                     newChat();
                     break;
-                case "Новый контакт":
+                case "Контакты":
                     selectAllChatsTab(4);
                     break;
                 case "Прочитать все":
@@ -10324,7 +10329,9 @@ public final class MainActivity extends Activity {
         }
         boolean chatHeader = this.peer == null;
         boolean mainHeader = chatHeader && !this.searchMode;
-        this.headerMenuButton.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
+        this.headerMenuButton.setVisibility(View.GONE); // бургер убран: всё его меню есть в «⋯» справа
+        View headingRowView = (View) this.headerMenuButton.getParent();
+        headingRowView.setPadding(dp(mainHeader ? 16.0f : 4.0f), headingRowView.getPaddingTop(), headingRowView.getPaddingRight(), headingRowView.getPaddingBottom());
         this.pulseBrand.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
         if (this.brandText != null) {
             this.brandText.setText(sectionTitle()); // вместо лого — название раздела
