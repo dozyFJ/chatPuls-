@@ -10490,7 +10490,7 @@ public final class MainActivity extends Activity {
         this.status.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.notificationsButton.setVisibility(View.GONE); // уведомления — в бургере
         this.searchButton.setVisibility(View.GONE); // поиск — плашкой в чатах
-        this.headerAvatar.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
+        this.headerAvatar.setVisibility(View.GONE); // кружка профиля в шапке нет: профиль — в доке (0.18.2)
         this.pageMenuButton.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
         if (mainHeader) {
             showProfilePhoto(this.headerAvatar, wallProfileKey(), initialOf(user()), 14, ink());
