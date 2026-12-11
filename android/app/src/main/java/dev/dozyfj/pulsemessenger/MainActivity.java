@@ -2743,7 +2743,8 @@ public final class MainActivity extends Activity {
         });
         // В чужом профиле и в списке друзей пилюли «Вы · Лента» не показываем — они путают.
         boolean foreignProfile = current == NAV_PROFILE && (this.openProfile != null || this.friendsOpen);
-        this.channelStrip.setVisibility(count[0] > 1 && !foreignProfile ? View.VISIBLE : View.GONE);
+        // В профиле вкладки «Вы · Лента» — внутри страницы под поиском (как в «Сообществах»), полоса сверху не нужна.
+        this.channelStrip.setVisibility(count[0] > 1 && !foreignProfile && current != NAV_PROFILE ? View.VISIBLE : View.GONE);
         if (activeTab[0] != null && !pills) {
             final TextView target = activeTab[0];
             this.channelRow.post(() -> {
@@ -3123,7 +3124,30 @@ public final class MainActivity extends Activity {
         return "wall." + owner() + ".";
     }
 
+    /** Вкладки профиля «Вы · Лента» — как категории в «Сообществах»: под поиском, с полоской под выбранной. */
+    private void addProfileTabs() {
+        LinearLayout row = new LinearLayout(this);
+        row.setBackground(tabDivider());
+        String[] labels = {"Вы", "Лента"};
+        int[] sections = {PROFILE_FEED, PROFILE_RECS};
+        for (int i = 0; i < 2; i++) {
+            final int section = sections[i];
+            boolean on = this.feedSection == section;
+            TextView tab = tabLabel(labels[i], on);
+            tab.setBackground(on ? tabUnderline() : null);
+            tab.setOnClickListener(v -> selectProfileTab(section));
+            row.addView(tab, new LinearLayout.LayoutParams(-2, dp(44.0f)));
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(6.0f);
+        this.content.addView(row, params);
+    }
+
     private void showFeedPage() {
+        if (this.feedSection != PROFILE_ALBUM && this.openFolder == null) {
+            addChatSearchPill();
+            addProfileTabs();
+        }
         if (this.feedSection == PROFILE_ALBUM) {
             showAlbum();
         } else if (this.feedSection == PROFILE_RECS) {
@@ -5518,7 +5542,7 @@ public final class MainActivity extends Activity {
 
     /** «Моя галерея» в Ленте: горизонтальный ряд папок-баннеров. */
     private void showGallery() {
-        profileSectionHeader(this.content, "Галерея");
+        profileSectionHeader(this.content, "Галерея  ·  " + albumPhotos().size());
         HorizontalScrollView slider = new HorizontalScrollView(this);
         slider.setHorizontalScrollBarEnabled(false);
         slider.setClipToPadding(false);
@@ -5871,29 +5895,11 @@ public final class MainActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         banner.addView(head);
-        boolean mine = hasStory();
-        FrameLayout photo = new FrameLayout(this);
-        showProfilePhoto(photo, key, initialOf(user().isEmpty() ? "?" : user()), 26, ink());
-        if (mine) {
-            ImageView preview = new ImageView(this);
-            preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            photo.addView(preview, new FrameLayout.LayoutParams(-1, -1));
-            loadThumbnail(preview, Uri.parse(this.preferences.getString(storyKey() + "uri", "")), dp(160.0f));
-        }
-        FrameLayout story = storyCircle(photo, mine, !mine);
-        story.setContentDescription(mine ? "Моя история" : "Добавить историю");
-        story.setFocusable(true);
-        story.setOnClickListener(v -> {
-            if (hasStory()) {
-                openStory();
-            } else {
-                pickStory();
-            }
-        });
-        story.setOnLongClickListener(v -> {
-            storyActions();
-            return true;
-        });
+        // Фото без кольца истории: история — первым кружком ниже, как «Создать» в «Сообществах».
+        FrameLayout story = outlinedAvatar();
+        showProfilePhoto(story, key, initialOf(user().isEmpty() ? "?" : user()), 26, ink());
+        story.setContentDescription("Фото профиля");
+        story.setOnClickListener(v -> pickImage(key, "photo"));
         LinearLayout.LayoutParams storyParams = new LinearLayout.LayoutParams(dp(64.0f), dp(64.0f));
         storyParams.setMarginEnd(dp(12.0f));
         head.addView(story, storyParams);
@@ -5942,39 +5948,196 @@ public final class MainActivity extends Activity {
             about.setPadding(0, dp(10.0f), 0, 0);
             banner.addView(about, new LinearLayout.LayoutParams(-1, -2));
         }
-        // ---- «Разделы»: слайдер карточек, как каналы сообщества ----
+        // ---- Дальше как в «Сообществах»: ряд кружков, разделы со счётчиком и плитки 2 в ряд ----
         if (!showSections) {
             return;
         }
-        profileSectionHeader(parent, "Разделы");
-        HorizontalScrollView strip = new HorizontalScrollView(this);
-        strip.setHorizontalScrollBarEnabled(false);
-        LinearLayout cards = new LinearLayout(this);
-        strip.addView(cards, new FrameLayout.LayoutParams(-2, -2));
-        parent.addView(strip, new LinearLayout.LayoutParams(-1, -2));
-        final TextView[] counts = new TextView[3];
-        String[] labels = {"Друзья", "Подписчики", "Подписки"};
-        int[] icons = {R.drawable.ic_community_rail, R.drawable.ic_contacts, R.drawable.ic_person};
-        for (int i = 0; i < 3; i++) {
-            counts[i] = profileCard(cards, icons[i], labels[i], onlineAccount() ? "…" : "после входа", this::openFriends);
+        final LinearLayout holder = column();
+        parent.addView(holder, new LinearLayout.LayoutParams(-1, -2));
+        if (!onlineAccount()) {
+            profileCircles(holder, new ArrayList<>());
+            profileFriendTiles(holder, new ArrayList<>(), "Друзья появятся, когда вы войдёте на сервер.");
+            return;
         }
-        profileCard(cards, R.drawable.ic_image, "История", mine ? "смотреть" : "добавить", () -> {
+        profileCircles(holder, new ArrayList<>());
+        serverCall("/v1/friends", null, result -> {
+            holder.removeAllViews();
+            List<JSONObject> friends = new ArrayList<>();
+            JSONArray people = result.optJSONArray("people");
+            for (int i = 0; people != null && i < people.length(); i++) {
+                JSONObject person = people.optJSONObject(i);
+                if (person != null && person.optBoolean("following") && person.optBoolean("followsMe")) {
+                    friends.add(person);
+                }
+            }
+            int count = result.optInt("friends");
+            meta.setText((shownName.isEmpty() ? "" : "@" + user() + " · ") + count + " " + plural(count, "друг", "друга", "друзей")
+                    + " · " + result.optInt("followers") + " " + plural(result.optInt("followers"), "подписчик", "подписчика", "подписчиков"));
+            profileCircles(holder, friends);
+            profileFriendTiles(holder, friends, "Друзей пока нет — друзья это взаимные подписки. Найдите людей в поиске.");
+        }, () -> {
+            holder.removeAllViews();
+            profileCircles(holder, new ArrayList<>());
+            profileFriendTiles(holder, new ArrayList<>(), "Нет связи с сервером.");
+        });
+    }
+
+    /** Ряд кружков как в «Сообществах»: первым — моя история («+», если её нет), дальше друзья. */
+    private void profileCircles(LinearLayout parent, List<JSONObject> friends) {
+        HorizontalScrollView slider = new HorizontalScrollView(this);
+        slider.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(0, dp(10.0f), 0, dp(4.0f));
+        slider.addView(row, new FrameLayout.LayoutParams(-2, -2));
+        boolean mine = hasStory();
+        LinearLayout create = column();
+        create.setGravity(Gravity.CENTER_HORIZONTAL);
+        create.setOnClickListener(v -> {
             if (hasStory()) {
                 openStory();
             } else {
                 pickStory();
             }
         });
-        if (onlineAccount()) {
-            serverCall("/v1/friends", null, result -> {
-                int friends = result.optInt("friends");
-                int followers = result.optInt("followers");
-                int following = result.optInt("following");
-                counts[0].setText(friends + " " + plural(friends, "друг", "друга", "друзей"));
-                counts[1].setText(followers + " " + plural(followers, "человек", "человека", "человек"));
-                counts[2].setText(following + " " + plural(following, "человек", "человека", "человек"));
-                meta.setText((shownName.isEmpty() ? "" : "@" + user() + " · ") + friends + " " + plural(friends, "друг", "друга", "друзей"));
-            }, null);
+        pop(create, 0.92f);
+        FrameLayout plus = new FrameLayout(this);
+        plus.setBackground(surface(0, 32, accent()));
+        if (mine) {
+            ImageView preview = new ImageView(this);
+            preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            preview.setClipToOutline(true);
+            preview.setBackground(surface(containerHigh(), 32, 0));
+            loadThumbnail(preview, Uri.parse(this.preferences.getString(storyKey() + "uri", "")), dp(124.0f));
+            FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(-1, -1);
+            pp.setMargins(dp(4.0f), dp(4.0f), dp(4.0f), dp(4.0f));
+            plus.addView(preview, pp);
+        } else {
+            TextView sign = text("+", 26, accent(), true);
+            sign.setGravity(Gravity.CENTER);
+            plus.addView(sign, new FrameLayout.LayoutParams(-1, -1));
+        }
+        create.addView(plus, new LinearLayout.LayoutParams(dp(62.0f), dp(62.0f)));
+        TextView createLabel = text(mine ? "Моя история" : "История", 12, accent(), true);
+        createLabel.setPadding(0, dp(6.0f), 0, 0);
+        create.addView(createLabel);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(76.0f), -2);
+        cp.setMarginEnd(dp(6.0f));
+        row.addView(create, cp);
+        for (final JSONObject friend : friends) {
+            final String name = friend.optString("name");
+            LinearLayout cell = column();
+            cell.setGravity(Gravity.CENTER_HORIZONTAL);
+            cell.setOnClickListener(v -> showUserProfile(name));
+            pop(cell, 0.92f);
+            FrameLayout avatar = chatAvatar(name);
+            GradientDrawable ring = new GradientDrawable();
+            ring.setShape(GradientDrawable.OVAL);
+            ring.setStroke(dp(2.0f), storyRing()[0]);
+            avatar.setForeground(ring);
+            cell.addView(avatar, new LinearLayout.LayoutParams(dp(62.0f), dp(62.0f)));
+            TextView label = text(name, 12, ink(), false);
+            label.setSingleLine(true);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(0, dp(6.0f), 0, 0);
+            cell.addView(label, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(76.0f), -2);
+            lp.setMarginEnd(dp(6.0f));
+            row.addView(cell, lp);
+        }
+        parent.addView(slider, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** «Друзья · N» — плитки 2 в ряд, как сообщества: фото, имя, кто вы друг другу. */
+    private void profileFriendTiles(LinearLayout parent, List<JSONObject> friends, String emptyText) {
+        TextView header = text("Друзья  ·  " + friends.size(), 13, muted(), true);
+        header.setPadding(dp(4.0f), dp(10.0f), 0, dp(6.0f));
+        header.setOnClickListener(v -> openFriends());
+        parent.addView(header);
+        if (friends.isEmpty()) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12.0f), dp(12.0f), dp(14.0f), dp(12.0f));
+            row.setBackground(card());
+            row.setOnClickListener(v -> openFriends());
+            FrameLayout badge = new FrameLayout(this);
+            GradientDrawable round = new GradientDrawable();
+            round.setShape(GradientDrawable.OVAL);
+            round.setColor(secondaryContainer());
+            badge.setBackground(round);
+            ImageView picture = new ImageView(this);
+            picture.setImageResource(R.drawable.ic_community_rail);
+            picture.setImageTintList(ColorStateList.valueOf(accent()));
+            badge.addView(picture, new FrameLayout.LayoutParams(dp(18.0f), dp(18.0f), Gravity.CENTER));
+            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(38.0f), dp(38.0f));
+            badgeParams.setMarginEnd(dp(12.0f));
+            row.addView(badge, badgeParams);
+            row.addView(text(emptyText, 14, muted(), false), new LinearLayout.LayoutParams(0, -2, 1.0f));
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+            rowParams.bottomMargin = dp(8.0f);
+            parent.addView(row, rowParams);
+            return;
+        }
+        LinearLayout tilesRow = null;
+        int shown = Math.min(friends.size(), 6);
+        for (int i = 0; i < shown; i++) {
+            final JSONObject friend = friends.get(i);
+            final String name = friend.optString("name");
+            if (tilesRow == null || tilesRow.getChildCount() == 2) {
+                tilesRow = new LinearLayout(this);
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+                rowParams.bottomMargin = dp(8.0f);
+                parent.addView(tilesRow, rowParams);
+            }
+            LinearLayout tile = column();
+            tile.setGravity(Gravity.CENTER_HORIZONTAL);
+            tile.setPadding(dp(10.0f), dp(14.0f), dp(10.0f), dp(12.0f));
+            tile.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), card(), null));
+            tile.setOnClickListener(v -> showUserProfile(name));
+            pop(tile, 0.96f);
+            tile.addView(chatAvatar(name), new LinearLayout.LayoutParams(dp(58.0f), dp(58.0f)));
+            String display = friend.optString("displayName");
+            TextView title = text(display.isEmpty() ? name : display, 15, ink(), true);
+            title.setGravity(Gravity.CENTER);
+            title.setMaxLines(2);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setPadding(0, dp(8.0f), 0, dp(2.0f));
+            tile.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            TextView sub = text((display.isEmpty() ? "" : "@" + name + " · ") + relationLabel(friend), 12, muted(), false);
+            sub.setGravity(Gravity.CENTER);
+            sub.setMaxLines(2);
+            tile.addView(sub, new LinearLayout.LayoutParams(-1, -2));
+            TextView write = text("Написать", 13, onAccent(), true);
+            write.setGravity(Gravity.CENTER);
+            write.setPadding(dp(16.0f), 0, dp(16.0f), 0);
+            write.setBackground(accentPill(16));
+            pop(write, 0.92f);
+            write.setOnClickListener(v -> {
+                this.store.createChat(owner(), name);
+                this.peer = name;
+                this.page = 0;
+                render();
+            });
+            LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-2, dp(32.0f));
+            wp.topMargin = dp(8.0f);
+            tile.addView(write, wp);
+            LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(0, -1, 1.0f);
+            if (tilesRow.getChildCount() == 1) {
+                tileParams.setMarginStart(dp(8.0f));
+            }
+            tilesRow.addView(tile, tileParams);
+        }
+        if (tilesRow != null && tilesRow.getChildCount() == 1) {
+            View spacer = new View(this);
+            LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(0, 1, 1.0f);
+            spacerParams.setMarginStart(dp(8.0f));
+            tilesRow.addView(spacer, spacerParams);
+        }
+        if (friends.size() > shown) {
+            TextView all = text("Все друзья  ›", 14, accent(), true);
+            all.setPadding(dp(4.0f), dp(4.0f), 0, dp(6.0f));
+            all.setOnClickListener(v -> openFriends());
+            parent.addView(all);
         }
     }
 
@@ -5985,31 +6148,6 @@ public final class MainActivity extends Activity {
         parent.addView(header);
     }
 
-    /** Карточка раздела профиля в слайдере (тот же вид, что карточка канала). Возвращает подпись для обновления. */
-    private TextView profileCard(LinearLayout cards, int iconRes, String title, String subtitle, Runnable open) {
-        LinearLayout card = column();
-        card.setPadding(dp(14.0f), dp(12.0f), dp(12.0f), dp(12.0f));
-        card.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), card(), null));
-        FrameLayout badge = new FrameLayout(this);
-        badge.setBackground(accentPill(12));
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(iconRes);
-        icon.setImageTintList(ColorStateList.valueOf(onAccent()));
-        badge.addView(icon, new FrameLayout.LayoutParams(dp(20.0f), dp(20.0f), Gravity.CENTER));
-        card.addView(badge, new LinearLayout.LayoutParams(dp(36.0f), dp(36.0f)));
-        TextView name = text(title, 15, ink(), true);
-        name.setSingleLine(true);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        name.setPadding(0, dp(8.0f), 0, 0);
-        card.addView(name);
-        TextView sub = text(subtitle, 12, muted(), false);
-        sub.setSingleLine(true);
-        card.addView(sub);
-        pop(card, 0.95f);
-        card.setOnClickListener(v -> open.run());
-        cards.addView(card, channelCardParams());
-        return sub;
-    }
 
     private void addProfileSection(LinearLayout tabs, String label, int section) {
         boolean selected = this.feedSection == section;
