@@ -366,7 +366,7 @@ export async function createServer({ file, adminToken }) {
       return reply(res, result.code, result.body);
     }
     // Реакции и комментарии к записям: kind = 'post' (стена) или 'cpost' (сообщество).
-    const reactionTypes = ['like', 'dislike', 'love', 'fire', 'laugh', 'wow'];
+    const reactionTypes = ['like', 'dislike', 'love', 'fire', 'laugh', 'wow', 'sad', 'clap', 'party'];
     const canSeeTarget = (kind, id) => {
       if (kind === 'post') {
         const post = state.posts.find(p => p.id === id);

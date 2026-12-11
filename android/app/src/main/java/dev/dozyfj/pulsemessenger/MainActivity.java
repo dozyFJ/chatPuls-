@@ -4804,10 +4804,11 @@ public final class MainActivity extends Activity {
     }
 
     // ---- Реакции и комментарии к записям ----
-    private static final String[] REACTION_KEYS = {"love", "fire", "laugh", "wow"};
-    private static final String[] REACTION_EMOJI = {"❤️", "🔥", "😂", "😮"};
+    // Реакции записей (лайков/дизлайков-кнопок больше нет: «like» — это 👍; «dislike» сервер ещё принимает, но не показываем).
+    private static final String[] REACTION_KEYS = {"like", "love", "fire", "laugh", "wow", "sad", "clap", "party"};
+    private static final String[] REACTION_EMOJI = {"👍", "❤️", "🔥", "😂", "😮", "😢", "👏", "🎉"};
 
-    /** Нижняя строка записи: лайк, дизлайк, комментарии, «+» реакция; числа приходят с сервера. */
+    /** Нижняя строка записи: реакции-эмодзи с числами, кнопка «☺ +» (панель реакций) и комментарии; числа приходят с сервера. */
     private LinearLayout postFooter(LinearLayout card, final String kind, final long id) {
         LinearLayout footer = new LinearLayout(this);
         footer.setGravity(Gravity.CENTER_VERTICAL);
@@ -4817,7 +4818,7 @@ public final class MainActivity extends Activity {
         try {
             // Тестовые записи (id ≤ 0) — правдоподобные числа без сервера.
             JSONObject fake = new JSONObject().put("counts", new JSONObject().put("like", (int) (Math.abs(id) * 7 % 40) + 3)
-                    .put("fire", (int) (Math.abs(id) * 3 % 9))).put("comments", (int) (Math.abs(id) * 5 % 12)).put("mine", JSONObject.NULL);
+                    .put("fire", (int) (Math.abs(id) * 3 % 9)).put("love", (int) (Math.abs(id) * 11 % 14)).put("laugh", (int) (Math.abs(id) * 5 % 4))).put("comments", (int) (Math.abs(id) * 5 % 12)).put("mine", JSONObject.NULL);
             JSONObject saved = id > 0 ? null : this.demoReactions.get(kind + id);
             applyReactions(footer, kind, id, id > 0 ? new JSONObject().put("counts", new JSONObject()).put("comments", 0).put("mine", JSONObject.NULL) : saved != null ? saved : fake);
         } catch (JSONException ignored) {
@@ -4848,39 +4849,85 @@ public final class MainActivity extends Activity {
         if (counts == null) {
             counts = new JSONObject();
         }
-        String mine = summary.isNull("mine") ? null : summary.optString("mine", null);
-        TextView like = reactionChip(String.valueOf(counts.optInt("like")), R.drawable.ic_like, "like".equals(mine));
-        like.setContentDescription("Нравится");
-        like.setOnClickListener(v -> react(footer, kind, id, "like"));
-        footer.addView(like, chipParams());
-        TextView dislike = reactionChip(String.valueOf(counts.optInt("dislike")), R.drawable.ic_dislike, "dislike".equals(mine));
-        dislike.setContentDescription("Не нравится");
-        dislike.setOnClickListener(v -> react(footer, kind, id, "dislike"));
-        footer.addView(dislike, chipParams());
+        final String mine = summary.isNull("mine") ? null : summary.optString("mine", null);
+        // Реакции с числами — по убыванию, своя подсвечена; прокручиваются, если их много.
+        java.util.List<Integer> order = new java.util.ArrayList<>();
         for (int i = 0; i < REACTION_KEYS.length; i++) {
-            int count = counts.optInt(REACTION_KEYS[i]);
-            if (count > 0 || REACTION_KEYS[i].equals(mine)) {
-                final String key = REACTION_KEYS[i];
-                TextView chip = reactionChip(REACTION_EMOJI[i] + " " + count, 0, key.equals(mine));
-                chip.setOnClickListener(v -> react(footer, kind, id, key));
-                footer.addView(chip, chipParams());
+            if (counts.optInt(REACTION_KEYS[i]) > 0 || REACTION_KEYS[i].equals(mine)) {
+                order.add(i);
             }
         }
-        TextView more = reactionChip("+", 0, false);
-        more.setContentDescription("Реакция");
-        more.setOnClickListener(v -> {
-            String[] labels = new String[REACTION_KEYS.length];
-            for (int i = 0; i < labels.length; i++) {
-                labels[i] = REACTION_EMOJI[i];
-            }
-            actionSheet("Реакция", labels, (d, which) -> react(footer, kind, id, REACTION_KEYS[which]));
-        });
-        footer.addView(more, chipParams());
-        footer.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1.0f));
+        final JSONObject c = counts;
+        order.sort((x, y) -> c.optInt(REACTION_KEYS[y]) - c.optInt(REACTION_KEYS[x]));
+        LinearLayout chips = new LinearLayout(this);
+        chips.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i : order) {
+            final String key = REACTION_KEYS[i];
+            TextView chip = reactionChip(REACTION_EMOJI[i] + "  " + Math.max(1, counts.optInt(key)), 0, key.equals(mine));
+            chip.setTextSize(14);
+            chip.setOnClickListener(v -> react(footer, kind, id, key));
+            chips.addView(chip, chipParams());
+        }
+        final TextView add = reactionChip(order.isEmpty() ? "☺  Реакция" : "☺ +", 0, false);
+        add.setContentDescription("Поставить реакцию");
+        add.setOnClickListener(v -> showReactionPicker(add, footer, kind, id, mine));
+        chips.addView(add, chipParams());
+        android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.addView(chips);
+        footer.addView(strip, new LinearLayout.LayoutParams(0, -2, 1.0f));
         TextView comments = reactionChip(String.valueOf(summary.optInt("comments")), R.drawable.ic_chat_empty, false);
         comments.setContentDescription("Комментарии");
         comments.setOnClickListener(v -> openComments(footer, kind, id));
-        footer.addView(comments, new LinearLayout.LayoutParams(-2, dp(32.0f)));
+        LinearLayout.LayoutParams commentParams = new LinearLayout.LayoutParams(-2, dp(32.0f));
+        commentParams.setMarginStart(dp(6.0f));
+        footer.addView(comments, commentParams);
+    }
+
+    /** Панель реакций над кнопкой: крупные эмодзи в пилюле, выбранная подсвечена, появляются с пружинкой. */
+    private void showReactionPicker(View anchor, final LinearLayout footer, final String kind, final long id, String mine) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(6.0f), dp(4.0f), dp(6.0f), dp(4.0f));
+        bar.setBackground(surface(containerHigh(), 26, surfaceOutline()));
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(bar, -2, -2, true);
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(10.0f));
+        popup.setBackgroundDrawable(new ColorDrawable(0));
+        int cell = dp(40.0f);
+        for (int i = 0; i < REACTION_KEYS.length; i++) {
+            final String key = REACTION_KEYS[i];
+            TextView emoji = text(REACTION_EMOJI[i], 24, ink(), false);
+            emoji.setGravity(Gravity.CENTER);
+            if (key.equals(mine)) {
+                emoji.setBackground(surface(primaryContainer(), 20, 0));
+            }
+            emoji.setScaleX(0.3f);
+            emoji.setScaleY(0.3f);
+            emoji.setAlpha(0.0f);
+            emoji.animate().scaleX(1.0f).scaleY(1.0f).alpha(1.0f).setStartDelay(i * 22L).setDuration(220L)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f)).start();
+            emoji.setOnTouchListener((v, e) -> {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    v.animate().scaleX(1.35f).scaleY(1.35f).translationY(-dp(6.0f)).setDuration(110L).start();
+                } else if (e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                    v.animate().scaleX(1.0f).scaleY(1.0f).translationY(0.0f).setDuration(110L).start();
+                }
+                return false;
+            });
+            emoji.setOnClickListener(v -> {
+                popup.dismiss();
+                react(footer, kind, id, key);
+            });
+            bar.addView(emoji, new LinearLayout.LayoutParams(cell, cell));
+        }
+        bar.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int[] at = new int[2];
+        anchor.getLocationOnScreen(at);
+        int screen = getResources().getDisplayMetrics().widthPixels;
+        int x = Math.max(dp(8.0f), Math.min(at[0], screen - bar.getMeasuredWidth() - dp(8.0f)));
+        int y = Math.max(dp(8.0f), at[1] - bar.getMeasuredHeight() - dp(8.0f));
+        popup.showAtLocation(anchor, Gravity.NO_GRAVITY, x, y);
     }
 
     private LinearLayout.LayoutParams chipParams() {
@@ -4917,7 +4964,7 @@ public final class MainActivity extends Activity {
         }
         try {
             return new JSONObject().put("counts", new JSONObject().put("like", (int) (Math.abs(id) * 7 % 40) + 3)
-                    .put("fire", (int) (Math.abs(id) * 3 % 9))).put("comments", (int) (Math.abs(id) * 5 % 12)).put("mine", JSONObject.NULL);
+                    .put("fire", (int) (Math.abs(id) * 3 % 9)).put("love", (int) (Math.abs(id) * 11 % 14)).put("laugh", (int) (Math.abs(id) * 5 % 4))).put("comments", (int) (Math.abs(id) * 5 % 12)).put("mine", JSONObject.NULL);
         } catch (JSONException e) {
             return new JSONObject();
         }

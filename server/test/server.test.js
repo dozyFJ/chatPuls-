@@ -332,6 +332,12 @@ test('reactions and comments on wall and community posts', async () => {
     r = await request(base, '/v1/reactions', { method: 'POST', token: bob, data: { kind: 'post', id: post.id, reaction: 'fire' } });
     assert.equal(r.body.mine, null);
     assert.equal((await request(base, '/v1/reactions', { method: 'POST', token: bob, data: { kind: 'post', id: post.id, reaction: 'nope' } })).status, 400);
+    for (const extra of ['sad', 'clap', 'party']) {
+      r = await request(base, '/v1/reactions', { method: 'POST', token: bob, data: { kind: 'post', id: post.id, reaction: extra } });
+      assert.equal(r.body.counts[extra], 1);
+    }
+    r = await request(base, '/v1/reactions', { method: 'POST', token: bob, data: { kind: 'post', id: post.id, reaction: null } });
+    assert.equal(r.body.mine, null);
     assert.equal((await request(base, '/v1/comments', { method: 'POST', token: bob, data: { kind: 'post', id: post.id, text: 'Круто!' } })).status, 200);
     const comments = (await request(base, `/v1/comments?kind=post&id=${post.id}`, { token: alice })).body.comments;
     assert.equal(comments.length, 1);

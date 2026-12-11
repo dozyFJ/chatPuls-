@@ -108,7 +108,7 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX IF NOT EXISTS comments_target ON comments(kind, target, id)");
     }
 
-    private static final java.util.List<String> REACTION_TYPES = java.util.Arrays.asList("like", "dislike", "love", "fire", "laugh", "wow");
+    private static final java.util.List<String> REACTION_TYPES = java.util.Arrays.asList("like", "dislike", "love", "fire", "laugh", "wow", "sad", "clap", "party");
 
     private boolean canSeeTarget(SQLiteDatabase db, String user, String kind, long id) throws Exception {
         if ("post".equals(kind)) {
