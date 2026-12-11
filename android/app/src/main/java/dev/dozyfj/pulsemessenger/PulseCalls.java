@@ -331,7 +331,7 @@ final class PulseCalls {
     static void toggleMute(Session session) {
         session.muted = !session.muted;
         session.web.evaluateJavascript("mute(" + session.muted + ")", null);
-        session.muteButton.setText(session.muted ? "Микрофон выкл." : "Микрофон вкл.");
+        session.dialog.setMuted(session.muted);
         session.muteButton.setSelected(session.muted);
     }
 

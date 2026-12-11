@@ -1587,6 +1587,11 @@ public final class MainActivity extends Activity {
             this.createButton.setText("+  " + label);
             this.createButton.setContentDescription(label);
         }
+        if (showFab) {
+            // Отступ снизу, чтобы плавающая кнопка не закрывала последний чат или реакции под постом.
+            View fabSpace = new View(this);
+            this.content.addView(fabSpace, new LinearLayout.LayoutParams(1, dp(84.0f)));
+        }
         boolean fabWasVisible = this.createButton.getVisibility() == View.VISIBLE;
         this.createButton.setVisibility(showFab ? View.VISIBLE : View.GONE);
         if (showFab && !fabWasVisible) {
@@ -2627,7 +2632,7 @@ public final class MainActivity extends Activity {
         this.sideRail.removeAllViews();
         // Все разделы стараются уместиться в один ряд; если экран узкий — док прокручивается.
         int dockWidth = getResources().getDisplayMetrics().widthPixels - dp(12.0f) - dp(6.0f);
-        final int dockItemWidth = Math.max(dp(44.0f), Math.min(dp(60.0f), dockWidth / DOCK.length));
+        final int dockItemWidth = Math.max(dp(44.0f), Math.min(dp(76.0f), dockWidth / DOCK.length));
         int unreadTotal = 0;
         for (int count : this.store.unreadByPeer(owner(), user()).values()) {
             unreadTotal += count;
@@ -2655,8 +2660,14 @@ public final class MainActivity extends Activity {
                 glyph.setGravity(Gravity.CENTER);
                 bubble.addView(glyph, new FrameLayout.LayoutParams(-1, -1));
             }
-            int bubbleSize = Math.min(dp(46.0f), dockItemWidth - dp(4.0f));
-            item.addView(bubble, new FrameLayout.LayoutParams(bubbleSize, bubbleSize, Gravity.CENTER));
+            int bubbleSize = Math.min(dp(42.0f), dockItemWidth - dp(4.0f));
+            item.addView(bubble, new FrameLayout.LayoutParams(bubbleSize, bubbleSize, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+            // Подпись под иконкой — новичку сразу видно, где что.
+            TextView caption = text(NAV_TITLES[i], 10, selected ? accent() : muted(), selected);
+            caption.setSingleLine(true);
+            caption.setEllipsize(TextUtils.TruncateAt.END);
+            caption.setGravity(Gravity.CENTER);
+            item.addView(caption, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
             if (selected && server != this.lastDockServer) {
                 popIn(bubble, 0.8f);
             }
@@ -2673,7 +2684,7 @@ public final class MainActivity extends Activity {
                 item.addView(count, countParams);
                 item.setContentDescription(NAV_TITLES[i] + ", непрочитанных: " + unreadTotal);
             }
-            this.sideRail.addView(item, new LinearLayout.LayoutParams(dockItemWidth, dp(54.0f)));
+            this.sideRail.addView(item, new LinearLayout.LayoutParams(dockItemWidth, dp(60.0f)));
         }
         this.lastDockServer = current;
         this.channelRow.removeAllViews();
@@ -2722,7 +2733,9 @@ public final class MainActivity extends Activity {
                 count[0]++;
             }
         });
-        this.channelStrip.setVisibility(count[0] > 1 ? View.VISIBLE : View.GONE);
+        // В чужом профиле и в списке друзей пилюли «Вы · Лента» не показываем — они путают.
+        boolean foreignProfile = current == NAV_PROFILE && (this.openProfile != null || this.friendsOpen);
+        this.channelStrip.setVisibility(count[0] > 1 && !foreignProfile ? View.VISIBLE : View.GONE);
         if (activeTab[0] != null && !pills) {
             final TextView target = activeTab[0];
             this.channelRow.post(() -> {
@@ -4291,6 +4304,18 @@ public final class MainActivity extends Activity {
         return this.preferences.getBoolean("demoFeed", true);
     }
 
+    /** Одна плашка вместо пометок «· тест» в заголовках: нажатие — выключить в настройках. */
+    private View demoBadge() {
+        TextView badge = text("Тестовый контент · выключается в Настройки → Приложение", 12, onPrimaryContainer(), true);
+        badge.setPadding(dp(12.0f), dp(8.0f), dp(12.0f), dp(8.0f));
+        badge.setBackground(surface(primaryContainer(), 12, 0));
+        badge.setOnClickListener(v -> openPage(2));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(0, dp(4.0f), 0, dp(6.0f));
+        badge.setLayoutParams(params);
+        return badge;
+    }
+
     /** Лайк или реакция (кроме дизлайка) на тестовой записи. */
     private boolean demoLiked(String kind, long id) {
         JSONObject saved = this.demoReactions.get(kind + id);
@@ -4332,8 +4357,11 @@ public final class MainActivity extends Activity {
         }
         LinearLayout list = column();
         this.content.addView(list, new LinearLayout.LayoutParams(-1, -2));
+        if (!likedOnly) {
+            list.addView(demoBadge());
+        }
         if (withFriends) {
-            feedSection(list, "Друзья и подписки · тест", posts);
+            feedSection(list, "Друзья и подписки", posts);
         }
         if (!withCommunities) {
             return;
@@ -4351,7 +4379,7 @@ public final class MainActivity extends Activity {
         if (shown == 0) {
             return;
         }
-        TextView header = text("Сообщества · тест  ·  " + shown, 13, muted(), true);
+        TextView header = text("Сообщества  ·  " + shown, 13, muted(), true);
         header.setPadding(dp(4.0f), dp(6.0f), 0, dp(6.0f));
         list.addView(header);
         for (int i = 0; i < communities.length; i++) {
@@ -4812,7 +4840,8 @@ public final class MainActivity extends Activity {
         }
         LinearLayout list = column();
         this.content.addView(list, new LinearLayout.LayoutParams(-1, -2));
-        feedSection(list, "Мои записи · тест", posts);
+        list.addView(demoBadge());
+        feedSection(list, "Мои записи", posts);
     }
 
     /** Картинка тестовой записи из ресурсов: фото или GIF (GIF анимируется на Android 9+). */
@@ -5553,7 +5582,7 @@ public final class MainActivity extends Activity {
         }
         LinearLayout caption = column();
         caption.setPadding(dp(10.0f), dp(18.0f), dp(10.0f), dp(8.0f));
-        caption.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x00000000, 0xB0000000}));
+        caption.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x00000000, 0xA0000000, 0xE6000000}));
         TextView name = text(label, 14, 0xFFFFFFFF, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
@@ -6583,6 +6612,10 @@ public final class MainActivity extends Activity {
         input.setSingleLine(false);
         input.setMaxLines(4);
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2000)});
+        // Как поле ввода в личном чате: рамка со скруглением, а не подчёркивание.
+        input.setMinHeight(dp(48.0f));
+        input.setBackground(surface(0, 16, surfaceOutline()));
+        input.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(10.0f));
         LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
         inputParams.setMarginEnd(dp(8.0f));
         row.addView(input, inputParams);
@@ -7085,9 +7118,20 @@ public final class MainActivity extends Activity {
             names.sort(Comparator.comparingInt(n -> counts.getOrDefault(n, 0) > 0 ? 0 : 1));
         }
         Boolean lastGroup = null;
+        // Заголовки «Непрочитанные / Прочитанные» — только когда есть оба раздела.
+        boolean anyUnread = false;
+        boolean anyRead = false;
+        for (String n : names) {
+            if (unread.getOrDefault(n, 0) > 0) {
+                anyUnread = true;
+            } else {
+                anyRead = true;
+            }
+        }
+        final boolean showHeaders = sections && anyUnread && anyRead;
         // Плитки (renderChatGrid) пользователь попробовал и вернул список.
         for (final String name : names) {
-            if (sections) {
+            if (showHeaders) {
                 boolean group = unread.getOrDefault(name, 0) > 0;
                 if (lastGroup == null || lastGroup != group) {
                     lastGroup = group;
@@ -7136,11 +7180,7 @@ public final class MainActivity extends Activity {
             int filter2 = filter;
             linearLayout3.addView(title, new LinearLayout.LayoutParams(0, -2, 1.0f));
             if (preview != null) {
-                if (DateUtils.isToday(preview.time())) {
-                    formatted = DateFormat.getTimeFormat(this).format(Long.valueOf(preview.time()));
-                } else {
-                    formatted = DateFormat.getDateFormat(this).format(Long.valueOf(preview.time()));
-                }
+                formatted = chatListTime(preview.time());
                 TextView text = text(formatted, 11, muted(), false);
                 text.setPadding(dp(6.0f), 0, 0, 0);
                 linearLayout3.addView(text);
@@ -7168,6 +7208,10 @@ public final class MainActivity extends Activity {
                 i = -1;
                 column.addView(previewRow, new LinearLayout.LayoutParams(-1, -2));
             } else {
+                // Чат без сообщений — подсказка вместо пустой строки.
+                TextView none = text("Нет сообщений", 13, muted(), false);
+                none.setTypeface(Typeface.DEFAULT, Typeface.ITALIC);
+                column.addView(none);
                 i = -1;
             }
             linearLayout.addView(linearLayout2, new LinearLayout.LayoutParams(0, i, 1.0f));
@@ -7863,6 +7907,20 @@ public final class MainActivity extends Activity {
         return null;
     }
 
+    /** Время в списке чатов: сегодня — часы, вчера — «Вчера», на этой неделе — день недели, раньше — дата. */
+    private String chatListTime(long time) {
+        if (DateUtils.isToday(time)) {
+            return DateFormat.getTimeFormat(this).format(time);
+        }
+        if (DateUtils.isToday(time + DateUtils.DAY_IN_MILLIS)) {
+            return "Вчера";
+        }
+        if (System.currentTimeMillis() - time < 6 * DateUtils.DAY_IN_MILLIS) {
+            return new java.text.SimpleDateFormat("EE", new java.util.Locale("ru")).format(time);
+        }
+        return DateFormat.getDateFormat(this).format(time);
+    }
+
     /** «⋯» в шапке раздела: опции текущей страницы. */
     private void showPageMenu(View anchor) {
         List<Object[]> items = new ArrayList<>();
@@ -8350,9 +8408,7 @@ public final class MainActivity extends Activity {
             this.store.markRead(owner(), user(), this.peer, through);
         }
         if (messages.isEmpty()) {
-            TextView empty = text("Сообщений пока нет", 14, muted(), false);
-            empty.setPadding(0, dp(16.0f), 0, dp(8.0f));
-            this.list.addView(empty);
+            emptyState(this.list, R.drawable.ic_chat_empty, "Сообщений пока нет. Напишите первым — текст шифруется прямо на телефоне.", null, null);
         }
         java.util.Set<String> edited = this.preferences.getStringSet("edited|" + owner(), java.util.Collections.emptySet());
         for (final ChatStore.Message message : messages) {
@@ -9983,6 +10039,10 @@ public final class MainActivity extends Activity {
             } else {
                 str = this.connectionStatus;
             }
+            // «Подключено» — статус сервера, а не человека: в шапке чата показываем «личный чат», а ошибки связи — как есть.
+            if ("Подключено".equals(str)) {
+                str = "личный чат · шифрование";
+            }
             textView.setText(str);
         }
         if (this.authStatus != null) {
@@ -10079,7 +10139,7 @@ public final class MainActivity extends Activity {
         this.headerBack.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.headerAction.setVisibility(View.GONE); // синхронизация идёт сама
         this.audioCallButton.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
-        this.videoCallButton.setVisibility(this.peer == null ? View.GONE : View.VISIBLE);
+        this.videoCallButton.setVisibility(View.GONE); // видеозвонков пока нет — кнопку не показываем
         this.chatMenuButton.setVisibility(this.peer == null ? View.GONE : View.VISIBLE);
         if (this.peer != null) {
             setTitle(this.peer);

@@ -205,11 +205,45 @@ final class CallScreen {
         return action;
     }
 
+    private Button micButton;
+    private TextView micLabel;
+
+    /** Круглая кнопка микрофона с иконкой и подписью под ней (а не пилюля, похожая на статус). */
     Button microphone(Runnable run) {
-        Button action = control("Микрофон вкл.", theme[9], run);
-        action.setPadding(dp(16), 0, dp(16), 0);
-        this.microphoneRow.addView(action, new LinearLayout.LayoutParams(-2, dp(48)));
+        LinearLayout column = new LinearLayout(this.activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER_HORIZONTAL);
+        Button action = control("", theme[9], run);
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(theme[9]);
+        action.setBackground(round);
+        action.setContentDescription("Микрофон");
+        this.micButton = action;
+        column.addView(action, new LinearLayout.LayoutParams(dp(60), dp(60)));
+        this.micLabel = label("Микрофон", 12, 0xCCFFFFFF, false);
+        this.micLabel.setPadding(0, dp(6), 0, 0);
+        column.addView(this.micLabel, new LinearLayout.LayoutParams(-2, -2));
+        this.microphoneRow.addView(column, new LinearLayout.LayoutParams(-2, -2));
+        setMuted(false);
         return action;
+    }
+
+    /** Микрофон выключен — перечёркнутая иконка на светлом круге. */
+    void setMuted(boolean muted) {
+        if (this.micButton == null) {
+            return;
+        }
+        android.graphics.drawable.Drawable icon = this.activity.getDrawable(muted ? R.drawable.ic_mic_off : R.drawable.ic_mic).mutate();
+        icon.setTint(muted ? 0xFF1A1C1E : 0xFFFFFFFF);
+        android.graphics.drawable.InsetDrawable centered = new android.graphics.drawable.InsetDrawable(icon, dp(18));
+        this.micButton.setForeground(centered);
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(muted ? 0xFFFFFFFF : theme[9]);
+        this.micButton.setBackground(round);
+        this.micButton.setContentDescription(muted ? "Микрофон выключен" : "Микрофон включён");
+        this.micLabel.setText(muted ? "Без звука" : "Микрофон");
     }
 
     private Button control(String name, int color, final Runnable run) {
