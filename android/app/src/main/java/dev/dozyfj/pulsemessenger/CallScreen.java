@@ -60,9 +60,14 @@ final class CallScreen {
         // Фон: размытое фото (уменьшаем до ~32px и растягиваем + RenderEffect на Android 12+) или градиент цвета аватара.
         if (bitmap != null) {
             ImageView backdrop = new ImageView(activity);
-            int w = 32;
-            int h = Math.max(1, Math.round(32f * bitmap.getHeight() / Math.max(1, bitmap.getWidth())));
-            backdrop.setImageBitmap(Bitmap.createScaledBitmap(bitmap, w, h, true));
+            int w = Build.VERSION.SDK_INT >= 31 ? 32 : 12;
+            int h = Math.max(1, Math.round((float) w * bitmap.getHeight() / Math.max(1, bitmap.getWidth())));
+            Bitmap small = Bitmap.createScaledBitmap(bitmap, w, h, true);
+            if (Build.VERSION.SDK_INT < 31) {
+                // Без RenderEffect: крошечная копия, растянутая с фильтром, — мягкое пятно вместо «пикселей».
+                small = Bitmap.createScaledBitmap(small, w * 12, h * 12, true);
+            }
+            backdrop.setImageBitmap(small);
             backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
             if (Build.VERSION.SDK_INT >= 31) {
                 backdrop.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dp(18), dp(18), android.graphics.Shader.TileMode.CLAMP));
@@ -80,9 +85,13 @@ final class CallScreen {
         this.screen.setOrientation(LinearLayout.VERTICAL);
         this.screen.setGravity(Gravity.CENTER_HORIZONTAL);
         this.screen.setPadding(dp(22), dp(16), dp(22), dp(28));
-        this.screen.setFitsSystemWindows(true);
+        // Фон до самых краёв, а содержимое — внутри системных панелей.
+        this.screen.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.setPadding(dp(22), dp(16) + insets.getSystemWindowInsetTop(), dp(22), dp(28) + insets.getSystemWindowInsetBottom());
+            return insets;
+        });
         root.addView(this.screen, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        this.screen.addView(label("chatPuls · " + (z ? "входящий звонок" : "исходящий звонок"), 14, 0xCCFFFFFF, true), new LinearLayout.LayoutParams(-1, -2));
+        this.screen.addView(label("🔒 chatPuls · аудиозвонок", 14, 0xCCFFFFFF, true), new LinearLayout.LayoutParams(-1, -2));
         this.screen.addView(new View(activity), new LinearLayout.LayoutParams(1, 0, 0.55f));
         // Большое фото с пульсирующими кольцами.
         android.widget.FrameLayout halo = new android.widget.FrameLayout(activity);
@@ -121,7 +130,6 @@ final class CallScreen {
         this.screen.addView(this.status, statusParams);
         LinearLayout kind = new LinearLayout(activity);
         kind.setGravity(Gravity.CENTER);
-        kind.addView(label("Аудиозвонок", 13, 0xCCFFFFFF, true));
         kind.addView(new PulseWave(activity), new LinearLayout.LayoutParams(dp(80), dp(32)));
         LinearLayout.LayoutParams kindParams = new LinearLayout.LayoutParams(-1, -2);
         kindParams.topMargin = dp(10);
@@ -194,15 +202,61 @@ final class CallScreen {
         return background;
     }
 
+    /** Большая круглая кнопка вызова с трубкой и подписью: «Отклонить»/«Отмена»/«Завершить» — красная, «Принять» — акцент темы. */
     Button action(String name, int color, Runnable run) {
-        Button action = control(name, color == ACCEPT ? (pastel ? theme[2] : theme[0]) : color, run);
-        if (color == ACCEPT) {
-            action.setTextColor(theme[1]); // «Принять» — заливкой акцента темы
+        boolean accept = color == ACCEPT;
+        LinearLayout column = new LinearLayout(this.activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER_HORIZONTAL);
+        int fill = accept ? (pastel ? theme[2] : theme[0]) : color;
+        Button action = control("", fill, run);
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(fill);
+        action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round, null));
+        android.graphics.drawable.Drawable icon = this.activity.getDrawable(accept ? R.drawable.ic_call_answer : R.drawable.ic_call_decline).mutate();
+        icon.setTint(accept ? theme[1] : 0xFFFFFFFF);
+        action.setForeground(new android.graphics.drawable.InsetDrawable(icon, dp(20)));
+        action.setContentDescription(name);
+        action.setElevation(dp(4));
+        column.addView(action, new LinearLayout.LayoutParams(dp(72), dp(72)));
+        TextView caption = label(name, 13, 0xE6FFFFFF, true);
+        caption.setPadding(0, dp(8), 0, 0);
+        column.addView(caption, new LinearLayout.LayoutParams(-2, -2));
+        action.setTag(caption);
+        if (accept && ValueAnimator.areAnimatorsEnabled()) {
+            // «Принять» мягко покачивается, пока звонят.
+            ValueAnimator wobble = ValueAnimator.ofFloat(0f, 1f);
+            wobble.setDuration(1400L);
+            wobble.setRepeatCount(ValueAnimator.INFINITE);
+            wobble.addUpdateListener(a -> {
+                float t = (float) a.getAnimatedValue();
+                float k = t < 0.35f ? (float) Math.sin(t / 0.35f * Math.PI * 3) * (1f - t / 0.35f) : 0f;
+                action.setRotation(k * 14f);
+                action.setTranslationY(-Math.abs(k) * dp(4));
+            });
+            column.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) {
+                    wobble.start();
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(View v) {
+                    wobble.cancel();
+                }
+            });
         }
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(54), 1.0f);
-        params.setMargins(dp(5), 0, dp(5), 0);
-        this.controls.addView(action, params);
+        this.controls.addView(column, new LinearLayout.LayoutParams(0, -2, 1.0f));
         return action;
+    }
+
+    /** Новая подпись под круглой кнопкой (например, «Отмена» → «Завершить»). */
+    void setLabel(Button action, String name) {
+        action.setContentDescription(name);
+        if (action.getTag() instanceof TextView) {
+            ((TextView) action.getTag()).setText(name);
+        }
     }
 
     private Button micButton;
@@ -326,16 +380,17 @@ final class CallScreen {
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(BACKGROUND));
             window.addFlags(0x80000080);
-            window.setStatusBarColor(BACKGROUND);
-            window.setNavigationBarColor(BACKGROUND);
+            window.setStatusBarColor(0);
+            window.setNavigationBarColor(0);
             if (Build.VERSION.SDK_INT >= 30 && window.getInsetsController() != null) {
-                window.setDecorFitsSystemWindows(true);
+                window.setDecorFitsSystemWindows(false);
                 window.getInsetsController().setSystemBarsAppearance(0, 24);
                 window.getInsetsController().show(WindowInsets.Type.systemBars());
             } else {
-                window.getDecorView().setSystemUiVisibility(0);
+                window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
             }
             window.setLayout(-1, -1);
+            this.screen.requestApplyInsets();
         }
     }
 

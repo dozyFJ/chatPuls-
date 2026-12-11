@@ -78,6 +78,7 @@ final class PulseCalls {
         final String peer;
         boolean published;
         Ringtone ringtone;
+        boolean vibrating;
         TextView status;
         WebView web;
         final long startedAt = System.currentTimeMillis();
@@ -295,6 +296,7 @@ final class PulseCalls {
             }
         } catch (RuntimeException e) {
         }
+        vibrate(session);
     }
 
     private void startAudio(final Session session) {
@@ -574,7 +576,7 @@ final class PulseCalls {
                     }
                     if ("connected".equals(state) && this.session.connectedAt == 0) {
                         this.session.connectedAt = SystemClock.elapsedRealtime();
-                        this.session.endButton.setText("Завершить");
+                        this.session.dialog.setLabel(this.session.endButton, "Завершить");
                         PulseCalls.this.updateDuration(this.session);
                         return;
                     }
@@ -741,6 +743,31 @@ final class PulseCalls {
         if (session.ringtone != null) {
             session.ringtone.stop();
             session.ringtone = null;
+        }
+        if (session.vibrating) {
+            session.vibrating = false;
+            try {
+                ((android.os.Vibrator) this.activity.getSystemService(android.content.Context.VIBRATOR_SERVICE)).cancel();
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
+    /** Входящий звонок вибрирует (как обычный звонок), если телефон не в беззвучном режиме. */
+    private void vibrate(Session session) {
+        try {
+            AudioManager audio = (AudioManager) this.activity.getSystemService(AudioManager.class);
+            if (audio == null || audio.getRingerMode() == AudioManager.RINGER_MODE_SILENT) {
+                return;
+            }
+            android.os.Vibrator vibrator = (android.os.Vibrator) this.activity.getSystemService(android.content.Context.VIBRATOR_SERVICE);
+            if (vibrator == null || !vibrator.hasVibrator()) {
+                return;
+            }
+            long[] pattern = {0L, 700L, 900L};
+            vibrator.vibrate(android.os.VibrationEffect.createWaveform(pattern, 0));
+            session.vibrating = true;
+        } catch (RuntimeException ignored) {
         }
     }
 
