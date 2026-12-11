@@ -628,6 +628,7 @@ final class PulseCalls {
                     if ("connected".equals(state) && this.session.connectedAt == 0) {
                         this.session.connectedAt = SystemClock.elapsedRealtime();
                         this.session.dialog.setLabel(this.session.endButton, "Завершить");
+                        this.session.dialog.setConnected();
                         PulseCalls.this.updateDuration(this.session);
                         return;
                     }
@@ -764,7 +765,27 @@ final class PulseCalls {
         }
         removeReturnBar(session);
         if (session.dialog != null) {
-            session.dialog.dismiss();
+            if (this.activity.isFinishing() || this.activity.isDestroyed()) {
+                session.dialog.dismiss();
+            } else {
+                // Короткий экран итога вместо мгновенного закрытия.
+                String detail = null;
+                String title;
+                if (session.connectedAt > 0) {
+                    long seconds = (SystemClock.elapsedRealtime() - session.connectedAt) / 1000;
+                    title = "Звонок завершён";
+                    detail = String.format(Locale.getDefault(), "%02d:%02d", seconds / 60, seconds % 60);
+                } else if (outcome == CallHistory.Outcome.DECLINED) {
+                    title = session.outgoing() ? "Звонок отклонён" : "Вы отклонили звонок";
+                } else if (outcome == CallHistory.Outcome.CANCELED) {
+                    title = session.outgoing() ? "Звонок отменён" : "Пропущенный звонок";
+                } else if (outcome == CallHistory.Outcome.UNAVAILABLE) {
+                    title = "Абонент недоступен";
+                } else {
+                    title = "Звонок завершён";
+                }
+                session.dialog.showEnded(title, detail);
+            }
         }
         if (session.web != null) {
             session.web.removeJavascriptInterface("PulseCall");

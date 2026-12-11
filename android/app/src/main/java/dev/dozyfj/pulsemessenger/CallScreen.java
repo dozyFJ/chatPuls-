@@ -33,6 +33,11 @@ final class CallScreen {
     private final LinearLayout microphoneRow;
     private final LinearLayout screen;
     final TextView status;
+    private TextView header;
+    private RingPulse rings;
+    private View avatarView;
+    private Button endAction;
+    private boolean connected;
 
     // Цвета текущей темы приложения (тёмные тона палитры): accent, onAccent, accentPill, primaryContainer, … containerHigh.
     // Задаёт MainActivity через useTheme(); по умолчанию — «Океан».
@@ -91,11 +96,13 @@ final class CallScreen {
             return insets;
         });
         root.addView(this.screen, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        this.screen.addView(label("🔒 chatPuls · аудиозвонок", 14, 0xCCFFFFFF, true), new LinearLayout.LayoutParams(-1, -2));
+        this.header = label("🔒 chatPuls · аудиозвонок", 14, 0xCCFFFFFF, true);
+        this.screen.addView(this.header, new LinearLayout.LayoutParams(-1, -2));
         this.screen.addView(new View(activity), new LinearLayout.LayoutParams(1, 0, 0.55f));
         // Большое фото с пульсирующими кольцами.
         android.widget.FrameLayout halo = new android.widget.FrameLayout(activity);
-        halo.addView(new RingPulse(activity), new android.widget.FrameLayout.LayoutParams(-1, -1));
+        this.rings = new RingPulse(activity);
+        halo.addView(this.rings, new android.widget.FrameLayout.LayoutParams(-1, -1));
         View avatar;
         GradientDrawable round = new GradientDrawable();
         round.setShape(GradientDrawable.OVAL);
@@ -112,6 +119,7 @@ final class CallScreen {
         }
         avatar.setBackground(round);
         avatar.setImportantForAccessibility(2);
+        this.avatarView = avatar;
         halo.addView(avatar, new android.widget.FrameLayout.LayoutParams(dp(148), dp(148), Gravity.CENTER));
         this.screen.addView(halo, new LinearLayout.LayoutParams(dp(250), dp(250)));
         TextView title = label(name, 30, -1, true);
@@ -151,6 +159,8 @@ final class CallScreen {
     /** Мягкие кольца, расходящиеся от фото (как «пульс» вызова). */
     private final class RingPulse extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        boolean calm;
+        boolean stopped;
 
         RingPulse(Activity context) {
             super(context);
@@ -168,10 +178,20 @@ final class CallScreen {
             float inner = CallScreen.this.dp(74);
             float outer = Math.min(cx, cy) - CallScreen.this.dp(2);
             long now = animated ? SystemClock.uptimeMillis() : 0;
-            for (int i = 0; i < 3; i++) {
-                float t = ((now / 1800f) + i / 3f) % 1f;
-                this.paint.setAlpha(Math.round(150 * (1f - t)));
-                canvas.drawCircle(cx, cy, inner + (outer - inner) * t, this.paint);
+            if (this.stopped) {
+                return;
+            }
+            if (this.calm) {
+                // На связи: одно мягкое «дышащее» кольцо вместо расходящихся волн вызова.
+                float b = (float) (0.5 + 0.5 * Math.sin(now / 700.0));
+                this.paint.setAlpha(Math.round(70 + 90 * b));
+                canvas.drawCircle(cx, cy, inner + CallScreen.this.dp(6) + CallScreen.this.dp(4) * b, this.paint);
+            } else {
+                for (int i = 0; i < 3; i++) {
+                    float t = ((now / 1800f) + i / 3f) % 1f;
+                    this.paint.setAlpha(Math.round(150 * (1f - t)));
+                    canvas.drawCircle(cx, cy, inner + (outer - inner) * t, this.paint);
+                }
             }
             if (animated && isShown()) {
                 postInvalidateDelayed(32L);
@@ -209,14 +229,17 @@ final class CallScreen {
         int ink = accept ? theme[1] : 0xFFFFFFFF;
         Button action = control(name, fill, run);
         action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape(fill, 30), null));
+        if (!accept) {
+            this.endAction = action;
+        }
         action.setTextColor(ink);
         action.setTextSize(16.0f);
         action.setTypeface(Typeface.DEFAULT, 1);
         android.graphics.drawable.Drawable icon = this.activity.getDrawable(accept ? R.drawable.ic_call_answer : R.drawable.ic_call_decline).mutate();
         icon.setTint(ink);
         icon.setBounds(0, 0, dp(24), dp(24));
-        action.setCompoundDrawablesRelative(icon, null, null, null);
-        action.setCompoundDrawablePadding(dp(10));
+        action.setTag(icon);
+        action.setText(withIcon(icon, name)); // трубка рядом с текстом, вместе по центру
         action.setGravity(Gravity.CENTER);
         action.setPadding(dp(24), 0, dp(24), 0);
         action.setContentDescription(name);
@@ -251,8 +274,59 @@ final class CallScreen {
 
     /** Новый текст кнопки вызова (например, «Отмена» → «Завершить»). */
     void setLabel(Button action, String name) {
-        action.setText(name);
+        action.setText(action.getTag() instanceof android.graphics.drawable.Drawable
+                ? withIcon((android.graphics.drawable.Drawable) action.getTag(), name) : name);
         action.setContentDescription(name);
+    }
+
+    private CharSequence withIcon(android.graphics.drawable.Drawable icon, String name) {
+        android.text.SpannableString text = new android.text.SpannableString("\u00A0  " + name);
+        text.setSpan(new android.text.style.ImageSpan(icon, android.text.style.DynamicDrawableSpan.ALIGN_CENTER), 0, 1, 0);
+        return text;
+    }
+
+    /** Собеседник ответил: кольца сменяются спокойным «дыханием», шапка и статус — «на связи». */
+    void setConnected() {
+        if (this.connected) {
+            return;
+        }
+        this.connected = true;
+        this.rings.calm = true;
+        this.header.setText("🔒 chatPuls · на связи");
+        this.status.setBackground(shape((theme[0] & 0x00FFFFFF) | 0x55000000, 18));
+        this.avatarView.animate().scaleX(1.06f).scaleY(1.06f).setDuration(160).withEndAction(() ->
+                this.avatarView.animate().scaleX(1f).scaleY(1f).setDuration(220).start()).start();
+    }
+
+    /**
+     * Экран «звонок завершён»: кнопки уходят, фото тускнеет, статус — итог звонка (длительность, «отклонён»…);
+     * через 1,6 с окно закрывается само. Тап — закрыть сразу.
+     */
+    void showEnded(String title, String detail) {
+        if (!this.dialog.isShowing()) {
+            this.dialog.dismiss();
+            return;
+        }
+        this.rings.stopped = true;
+        this.rings.invalidate();
+        this.header.setText("🔒 chatPuls");
+        this.microphoneRow.animate().alpha(0f).setDuration(180).start();
+        this.controls.animate().alpha(0f).setDuration(180).start();
+        this.microphoneRow.setEnabled(false);
+        for (int i = 0; i < this.controls.getChildCount(); i++) {
+            this.controls.getChildAt(i).setEnabled(false);
+        }
+        for (int i = 0; i < this.microphoneRow.getChildCount(); i++) {
+            View column = this.microphoneRow.getChildAt(i);
+            if (column instanceof LinearLayout && ((LinearLayout) column).getChildCount() > 0) {
+                ((LinearLayout) column).getChildAt(0).setEnabled(false);
+            }
+        }
+        this.avatarView.animate().alpha(0.55f).scaleX(0.94f).scaleY(0.94f).setDuration(260).start();
+        this.status.setText(detail == null ? title : title + " · " + detail);
+        this.status.setBackground(shape(0x33FFFFFF, 18));
+        this.screen.setOnClickListener(v -> dismiss());
+        this.screen.postDelayed(this::dismiss, 1600L);
     }
 
     private Button micButton;
