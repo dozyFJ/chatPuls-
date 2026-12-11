@@ -116,7 +116,6 @@ public final class MainActivity extends Activity {
     private static final int INSTALL_PERMISSION = 41;
     private static final int LEGACY_FEED_OR_NEWS = 3;
     private static final int MESSAGES_TAB = 0;
-    private static final int PICK_CLIP_VIDEO = 44;
     private static final int PICK_PHONE_CONTACT = 43;
     private static final int PICK_PROFILE_PHOTO = 42;
     private static final int RECORD_VOICE_PERMISSION = 45;
@@ -133,8 +132,6 @@ public final class MainActivity extends Activity {
     private CallHistory callHistory;
     private PulseCalls calls;
     private boolean canPullRefresh;
-    private boolean clipRecommendations;
-    private SlidingTabs clipsTabs;
     private LinearLayout compose;
     private LinearLayout content;
     private Button createButton;
@@ -211,9 +208,6 @@ public final class MainActivity extends Activity {
     private boolean revealOnRight;
     private String revealedChat;
     private ScrollView scroll;
-    private LinearLayout scrollActions;
-    private Button scrollDownButton;
-    private Button scrollUpButton;
     private boolean sectionArchive;
     private SlidingTabs settingsTabs;
     private Button shareHostButton;
@@ -228,7 +222,6 @@ public final class MainActivity extends Activity {
     private TextView updateText;
     private UpdateManager updates;
     private Button useHostButton;
-    private ImageView videoCallButton;
     private ImageView chatMenuButton; // «⋯» пилюлей в шапке чата → выпадающее меню опций
     private Button voiceButton;
     private MediaPlayer voicePlayer;
@@ -285,7 +278,6 @@ public final class MainActivity extends Activity {
     private int page = 6;
     private int chatFilter = 0;
     private int settingsTab = 0;
-    private final TextView[] clipsChoices = new TextView[2];
     private final TextView[] settingsChoices = new TextView[3];
     private String connectionStatus = "";
     private final TextView[] callFilterChoices = new TextView[CallFilter.values().length];
@@ -400,7 +392,7 @@ public final class MainActivity extends Activity {
             }
             this.page = bundle.getInt("page", this.page);
             if (this.page == 5) {
-                this.page = 0; // клипы скрыты
+                this.page = 0; // клипов больше нет (удалены в 0.18.0)
             }
             this.sectionArchive = bundle.getBoolean("sectionArchive");
             int i = bundle.getInt("callFilter");
@@ -424,7 +416,6 @@ public final class MainActivity extends Activity {
             if (this.allChatsTab < 0 || this.allChatsTab >= 3 || this.allChatsTab == 1) {
                 this.allChatsTab = 0;
             }
-            this.clipRecommendations = bundle.getBoolean("clipRecommendations");
             this.settingsTab = bundle.getInt("settingsTab", 0);
             if (this.settingsTab < 0 || this.settingsTab > 2) {
                 this.settingsTab = 0;
@@ -558,7 +549,6 @@ public final class MainActivity extends Activity {
         state.putBoolean("notificationDrawer", this.notificationDrawer);
         state.putBoolean("eventsSelected", this.eventsSelected);
         state.putInt("settingsTab", this.settingsTab);
-        state.putBoolean("clipRecommendations", this.clipRecommendations);
         state.putInt("feedSection", this.feedSection);
         state.putInt("page", this.page);
         state.putInt("chatFilter", this.chatFilter);
@@ -1050,14 +1040,12 @@ public final class MainActivity extends Activity {
         this.headerMenuButton = iconOnly(headerControl(""), R.drawable.ic_menu, 22, headerInk());
         this.headerMenuButton.setContentDescription("Меню");
         this.headerMenuButton.setTooltipText("Меню");
-        this.headerMenuButton.setOnClickListener(v -> showMainMenu());
         headingRow.addView(this.headerMenuButton, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
         // Название раздела — сразу справа от бургера, курсивом.
         LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(-2, dp(40.0f));
         brandParams.setMarginStart(dp(4.0f));
         headingRow.addView(this.pulseBrand, brandParams);
         this.settingsTabs = buildSettingsTabs(headingRow);
-        buildClipsTabs(headingRow);
         // В чате: аватар собеседника слева от имени; нажатие по аватару или имени — профиль собеседника.
         this.headerPeerAvatar = new FrameLayout(this);
         this.headerPeerAvatar.setClipToOutline(true);
@@ -1157,7 +1145,6 @@ public final class MainActivity extends Activity {
 
         });
         headingRow.addView(this.audioCallButton, new LinearLayout.LayoutParams(dp(40.0f), dp(40.0f)));
-        this.videoCallButton = addCallButton(headingRow, R.drawable.ic_video_call, "Видеозвонок");
         this.chatMenuButton = new ImageView(this);
         this.chatMenuButton.setImageResource(R.drawable.ic_more_horiz);
         this.chatMenuButton.setImageTintList(ColorStateList.valueOf(headerInk()));
@@ -1221,32 +1208,6 @@ public final class MainActivity extends Activity {
         this.content = column();
         this.content.setPadding(dp(16.0f), dp(12.0f), dp(16.0f), dp(12.0f));
         this.scroll.addView(this.content);
-        this.scrollActions = new LinearLayout(this);
-        this.scrollActions.setGravity(Gravity.CENTER_VERTICAL);
-        this.scrollUpButton = iconOnly(floatingButton("", "К началу списка"), R.drawable.ic_arrow_up, 20, onAccent());
-        this.scrollUpButton.setVisibility(View.GONE);
-        this.scrollUpButton.setOnClickListener(v -> this.scroll.smoothScrollTo(0, 0));
-        this.scrollDownButton = iconOnly(floatingButton("", "К концу списка"), R.drawable.ic_arrow_down, 20, onAccent());
-        this.scrollDownButton.setOnClickListener(v -> this.scroll.smoothScrollTo(0, this.content.getHeight()));
-        int i = 2;
-        int i2 = 0;
-        Button[] buttonArr = {this.scrollUpButton, this.scrollDownButton};
-        int i3 = 0;
-        while (i3 < i) {
-            Button arrow = buttonArr[i3];
-            arrow.setPadding(i2, i2, i2, i2);
-            LinearLayout.LayoutParams arrowParams = new LinearLayout.LayoutParams(dp(48.0f), dp(48.0f));
-            arrowParams.setMarginEnd(dp(6.0f));
-            this.scrollActions.addView(arrow, arrowParams);
-            i3++;
-            buttonArr = buttonArr;
-            i = 2;
-            i2 = 0;
-        }
-        FrameLayout.LayoutParams arrowGroupParams = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.LEFT);
-        arrowGroupParams.leftMargin = dp(18.0f);
-        arrowGroupParams.bottomMargin = dp(18.0f);
-        body.addView(this.scrollActions, arrowGroupParams);
         this.scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
             refreshScrollControls();
         });
@@ -1255,8 +1216,6 @@ public final class MainActivity extends Activity {
         this.createButton.setOnClickListener(v -> {
             if (this.page == 6) {
                 openPostComposer();
-            } else if (this.page == 5) {
-                pickClipVideo();
             } else {
                 newChat();
             }
@@ -1320,8 +1279,7 @@ public final class MainActivity extends Activity {
                 this.canPullRefresh = !this.feedOpen && !this.waitingForRefresh && this.peerPanel == null
                         && (isMainPage() || this.peer != null)
                         && containsTouch(this.scroll, event) && !this.scroll.canScrollVertically(1)
-                        && !containsTouch(this.alphabetRail, event) && !containsTouch(this.createButton, event)
-                        && !containsTouch(this.scrollActions, event);
+                        && !containsTouch(this.alphabetRail, event) && !containsTouch(this.createButton, event);
                 this.pullingRefresh = false;
                 this.swipedChat = null;
                 // Свайп «В архив» по чату убран: он дублировал архив (вкладка «Архив» и долгое нажатие).
@@ -1336,8 +1294,7 @@ public final class MainActivity extends Activity {
                     }
                 }
                 boolean onSettingsHeaderTabs = containsTouch(this.settingsTabs, event);
-                boolean onClipsHeaderTabs = containsTouch(this.clipsTabs, event);
-                boolean onHeaderTabs = onSettingsHeaderTabs || onClipsHeaderTabs;
+                boolean onHeaderTabs = onSettingsHeaderTabs;
                 this.tabSwipeDistance = dp(onHeaderTabs ? 24.0f : 40.0f);
                 // Свайп по горизонтальной ленте (вкладки сообществ, галерея, кружки) листает её саму, а не страницы.
                 this.mainBodySwipe = isMainPage() && containsTouch(this.scroll, event) && !touchesHorizontalScroller(this.content, event);
@@ -1442,8 +1399,6 @@ public final class MainActivity extends Activity {
                             revealChatArchive(this.swipedChat, dx < 0.0f);
                         } else if (this.mainBodySwipe) {
                             swipeMainPage(step);
-                        } else if (containsTouch(this.clipsTabs, this.swipeX, this.swipeY)) {
-                            selectClipsTab(step > 0);
                         } else if (containsTouch(this.settingsTabs, this.swipeX, this.swipeY)) {
                             selectSectionTab(Math.max(0, Math.min(2, this.settingsTab + step)));
                         }
@@ -1525,91 +1480,7 @@ public final class MainActivity extends Activity {
         return true;
     }
 
-    /** Меню из бургера в шапке — нижний лист (bottom sheet). */
-    private void showMainMenu() {
-        final Dialog menu = new Dialog(this);
-        menu.requestWindowFeature(1);
-        LinearLayout panel = column();
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(containerLow());
-        float r = dp(24.0f);
-        shape.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-        panel.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(20.0f));
-        View handle = new View(this);
-        handle.setBackground(surface(surfaceOutline(), 3, 0));
-        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(36.0f), dp(4.0f));
-        handleParams.gravity = Gravity.CENTER_HORIZONTAL;
-        handleParams.bottomMargin = dp(16.0f);
-        panel.addView(handle, handleParams);
-        LinearLayout me = new LinearLayout(this);
-        me.setGravity(Gravity.CENTER_VERTICAL);
-        me.setPadding(dp(12.0f), 0, dp(12.0f), dp(18.0f));
-        FrameLayout avatar = new FrameLayout(this);
-        avatar.setClipToOutline(true);
-        GradientDrawable round = new GradientDrawable();
-        round.setShape(GradientDrawable.OVAL);
-        round.setColor(containerHigh());
-        avatar.setBackground(round);
-        showProfilePhoto(avatar, wallProfileKey(), initialOf(user()), 22, ink());
-        me.addView(avatar, new LinearLayout.LayoutParams(dp(56.0f), dp(56.0f)));
-        LinearLayout names = column();
-        names.setPadding(dp(14.0f), 0, 0, 0);
-        names.addView(text(user().isEmpty() ? "chatPuls" : user(), 17, ink(), true));
-        names.addView(text(onlineAccount() ? "chatId · на сервере" : "chatId · на телефоне", 12, muted(), false));
-        me.addView(names, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        panel.addView(me);
-        View line = new View(this);
-        line.setBackgroundColor(surfaceOutline());
-        LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, dp(1.0f));
-        lineParams.bottomMargin = dp(8.0f);
-        panel.addView(line, lineParams);
-        addMainMenuItem(panel, menu, R.drawable.ic_feed_profile, "Мой профиль", this::openMainWall);
-        addMainMenuItem(panel, menu, R.drawable.ic_contacts, "Контакты", () -> selectAllChatsTab(4));
-        addMainMenuItem(panel, menu, R.drawable.ic_archive, "Архив", () -> {
-            showMainMessages();
-            selectHeaderFilter(2);
-        });
-        addMainMenuItem(panel, menu, R.drawable.ic_notification_bell, "Уведомления", () -> showDrawer(true, true));
-        addMainMenuItem(panel, menu, R.drawable.ic_settings, "Настройки", () -> openPage(2));
-        ScrollView scroller = new ScrollView(this);
-        scroller.addView(panel, new FrameLayout.LayoutParams(-1, -2));
-        scroller.setFillViewport(true);
-        scroller.setBackground(shape);
-        menu.setContentView(scroller);
-        android.view.Window window = menu.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(0));
-            window.setGravity(Gravity.BOTTOM);
-            window.setLayout(-1, -2);
-            window.setWindowAnimations(android.R.style.Animation_Translucent);
-        }
-        menu.setCanceledOnTouchOutside(true);
-        menu.show();
-        scroller.setTranslationY(dp(480.0f));
-        scroller.animate().translationY(0).setDuration(240L).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-    }
 
-    private void addMainMenuItem(LinearLayout panel, Dialog menu, int icon, String label, Runnable action) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14.0f), 0, dp(14.0f), 0);
-        row.setFocusable(true);
-        row.setContentDescription(label);
-        row.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), null, surface(0xFFFFFFFF, 26, 0)));
-        ImageView picture = new ImageView(this);
-        picture.setImageResource(icon);
-        picture.setImageTintList(ColorStateList.valueOf(ink()));
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(22.0f), dp(22.0f));
-        iconParams.setMarginEnd(dp(16.0f));
-        row.addView(picture, iconParams);
-        row.addView(text(label, 15, ink(), true), new LinearLayout.LayoutParams(0, -2, 1.0f));
-        row.setOnClickListener(v -> {
-            menu.dismiss();
-            action.run();
-        });
-        pop(row, 0.97f);
-        panel.addView(row, new LinearLayout.LayoutParams(-1, dp(52.0f)));
-    }
 
     private void openMainWall() {
         this.openProfile = null;
@@ -1738,9 +1609,9 @@ public final class MainActivity extends Activity {
         renderSectionTabs();
         boolean showEmptySection = this.page == 0 && isMainSectionOpen() && this.allChatsTab != 0;
         boolean feedFab = this.page == 6 && this.feedSection == PROFILE_FEED && this.openProfile == null && !this.friendsOpen && this.openFolder == null && onlineAccount();
-        boolean showFab = !this.searchMode && this.peer == null && !showEmptySection && (this.page == 0 || this.page == 1 || this.page == 5 || feedFab);
+        boolean showFab = !this.searchMode && this.peer == null && !showEmptySection && (this.page == 0 || this.page == 1 || feedFab);
         if (showFab) {
-            String label = feedFab ? "Что нового?" : this.page == 5 ? "Добавить клип" : this.page == 1 ? "Новый контакт" : "Создать чат";
+            String label = feedFab ? "Что нового?" : this.page == 1 ? "Новый контакт" : "Создать чат";
             this.createButton.setText("+  " + label);
             this.createButton.setContentDescription(label);
         }
@@ -1755,7 +1626,6 @@ public final class MainActivity extends Activity {
         if (!isMainPage() && this.peer == null) {
             this.pullRefreshHint.setVisibility(View.GONE);
         }
-        this.scrollActions.setVisibility(View.GONE); // кнопка «К концу списка» в чатах путала и закрывала аватарки
         this.alphabetRail.setVisibility(View.GONE);
         int reservedBottom = showFab ? 96 : 12; // место под плавающей кнопкой, чтобы она не закрывала последний элемент
         this.content.setPadding(dp(16.0f), dp(12.0f), dp(16.0f), dp(reservedBottom));
@@ -1767,8 +1637,6 @@ public final class MainActivity extends Activity {
             showSettings();
         } else if (this.page == 4) {
             showCommunities();
-        } else if (this.page == 5) {
-            showClips();
         } else if (this.page == 6) {
             if (this.openProfile != null) {
                 renderUserProfile();
@@ -1985,7 +1853,7 @@ public final class MainActivity extends Activity {
 
     private String renderKey() {
         return this.page + "|" + this.peer + "|" + this.allChatsTab + "|" + this.feedSection + "|" + this.settingsTab + "|"
-                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.clipRecommendations + "|" + this.communityCategory + "|" + this.feedFilter + "|" + this.openFolder + "|" + (this.openedCommunity == null ? "" : this.openedCommunity.optLong("id") + "/" + this.openedChannel);
+                + this.chatFilter + "|" + this.friendsOpen + "|" + this.openProfile + "|" + this.sectionArchive + "|" + this.communityCategory + "|" + this.feedFilter + "|" + this.openFolder + "|" + (this.openedCommunity == null ? "" : this.openedCommunity.optLong("id") + "/" + this.openedChannel);
     }
 
     /** Векторная иконка по центру кнопки вместо символа из шрифта. */
@@ -2204,10 +2072,6 @@ public final class MainActivity extends Activity {
     private void swipeMainPage(int direction) {
         int current = currentNavServer();
         if (current == NAV_CHATS && this.page == 0) {
-            if (direction > 0 && this.chatFilter != 2) {
-                selectHeaderFilter(2);
-                return;
-            }
             if (direction < 0 && this.chatFilter == 2) {
                 selectHeaderFilter(0);
                 return;
@@ -2744,17 +2608,6 @@ public final class MainActivity extends Activity {
                 // Категории — вкладками под плашкой поиска (addCommunityTabs), не в полосе под шапкой.
                 sink.channel("#", "Все", () -> this.page == 4, () -> selectCommunityCategory(-1));
                 break;
-            case NAV_CLIPS:
-                sink.group("Клипы");
-                sink.channel("▶", "Все клипы", () -> this.page == 5 && !this.clipRecommendations, () -> {
-                    this.clipRecommendations = false;
-                    openPage(5);
-                });
-                sink.channel("☆", "Рекомендации", () -> this.page == 5 && this.clipRecommendations, () -> {
-                    this.clipRecommendations = true;
-                    openPage(5);
-                });
-                break;
             case NAV_ALERTS:
                 sink.group("Центр уведомлений");
                 sink.channel("#", "Уведомления", () -> false, () -> {
@@ -3284,8 +3137,8 @@ public final class MainActivity extends Activity {
                     showStories(this.content);
                 }
                 showSocialFeed(this.feedFilter != FEED_RECS, this.feedFilter != FEED_FOLLOWING, false);
-                if (this.feedFilter != FEED_FOLLOWING) {
-                    TextView people = text(this.feedFilter == FEED_RECS ? "Кого добавить" : "Люди", 13, muted(), true);
+                if (this.feedFilter == FEED_RECS) { // люди — только в «Рекомендациях» и в «Друзьях», не в общей ленте
+                    TextView people = text("Кого добавить", 13, muted(), true);
                     people.setPadding(dp(4.0f), dp(10.0f), 0, dp(6.0f));
                     this.content.addView(people);
                     showRecommendations();
@@ -4085,6 +3938,10 @@ public final class MainActivity extends Activity {
         this.content.addView(search, searchParams);
         final LinearLayout list = column();
         this.content.addView(list, new LinearLayout.LayoutParams(-1, -2));
+        TextView maybe = text("Возможно, вы знакомы", 13, muted(), true);
+        maybe.setPadding(dp(4.0f), dp(14.0f), 0, dp(6.0f));
+        this.content.addView(maybe);
+        showRecommendations();
         final Runnable[] reload = new Runnable[1];
         reload[0] = () -> {
             String query = this.peopleQuery;
@@ -6367,10 +6224,6 @@ public final class MainActivity extends Activity {
     public void refreshScrollControls() {
         boolean chatList = this.peer == null && this.list != null && (this.page == 0 || this.page == 1);
         boolean hasChatRows = chatList && this.list.getChildCount() > 0 && (this.list.getChildAt(0).getTag() instanceof String);
-        boolean canMoveUp = hasChatRows && this.scroll.canScrollVertically(-1);
-        boolean canMoveDown = hasChatRows && this.scroll.canScrollVertically(1);
-        this.scrollUpButton.setVisibility((this.page == 0 && canMoveUp) ? View.VISIBLE : View.GONE);
-        this.scrollDownButton.setVisibility(View.GONE);
         if (this.alphabetRail == null) {
             return;
         }
@@ -7175,22 +7028,39 @@ public final class MainActivity extends Activity {
         this.content.addView(strip, params);
     }
 
-    private void addChatTabs() {
-        LinearLayout row = new LinearLayout(this);
-        row.setBackground(tabDivider());
-        String[] labels = {"Все чаты", "Архив"};
-        for (int i = 0; i < labels.length; i++) {
-            final int filter = i == 0 ? 0 : 2;
-            boolean on = i == 0 ? this.chatFilter != 2 : this.chatFilter == 2;
-            TextView tab = tabLabel(labels[i], on);
-            tab.setBackground(on ? tabUnderline() : null);
-            tab.setOnClickListener(v -> selectHeaderFilter(filter));
-            row.addView(tab, new LinearLayout.LayoutParams(-2, dp(44.0f)));
+    /**
+     * Архив как в Telegram: в «Чатах» — строка «Архив · N» над списком (только если там что-то есть);
+     * в самом архиве — строка «‹ Все чаты» для возврата.
+     */
+    private void addArchiveRow() {
+        boolean inArchive = this.chatFilter == 2;
+        int archived = inArchive ? 0 : this.store.chats(owner(), user(), 2).size();
+        if (!inArchive && archived == 0) {
+            return;
         }
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(6.0f);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4.0f), 0, dp(8.0f), 0);
+        row.setFocusable(true);
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), null, new ColorDrawable(0xFFFFFFFF)));
+        FrameLayout circle = new FrameLayout(this);
+        circle.setBackground(surface(inArchive ? containerHigh() : secondaryContainer(), 25, 0));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(inArchive ? R.drawable.ic_back : R.drawable.ic_archive);
+        icon.setImageTintList(ColorStateList.valueOf(ink()));
+        circle.addView(icon, new FrameLayout.LayoutParams(dp(22.0f), dp(22.0f), Gravity.CENTER));
+        row.addView(circle, new LinearLayout.LayoutParams(dp(50.0f), dp(50.0f)));
+        LinearLayout texts = column();
+        texts.setPadding(dp(14.0f), 0, 0, 0);
+        texts.addView(text(inArchive ? "Все чаты" : "Архив", 16, ink(), true));
+        texts.addView(text(inArchive ? "Вернуться к списку чатов" : archived + " " + plural(archived, "чат", "чата", "чатов"), 13, muted(), false));
+        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        row.setOnClickListener(v -> selectHeaderFilter(inArchive ? 0 : 2));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(64.0f));
+        params.bottomMargin = dp(4.0f);
         this.content.addView(row, params);
     }
+
 
     // Плашка поиска над чатами, как в Telegram: нажатие открывает поиск по всему приложению.
     private void addChatSearchPill() {
@@ -7300,7 +7170,7 @@ public final class MainActivity extends Activity {
         seedDemoChats(false);
         if (this.page == 0) {
             addChatSearchPill();
-            addChatTabs();
+            addArchiveRow();
         }
         this.list = column();
         this.content.addView(this.list, new LinearLayout.LayoutParams(-1, -2));
@@ -8164,28 +8034,32 @@ public final class MainActivity extends Activity {
         return DateFormat.getDateFormat(this).format(time);
     }
 
+    /** «Новый звонок»: выбор собеседника из чатов — и сразу вызов. */
+    private void pickCallTarget() {
+        final List<String> names = this.store.chats(owner());
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+        if (names.isEmpty()) {
+            Toast.makeText(this, "Сначала создайте чат — звонить можно тем, с кем есть переписка", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] labels = new String[names.size()];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = "@" + names.get(i);
+        }
+        actionSheet("Кому позвонить?", labels, (d, which) -> this.calls.call(names.get(which)));
+    }
+
     /** «⋯» в шапке раздела: опции текущей страницы. */
     private void showPageMenu(View anchor) {
         List<Object[]> items = new ArrayList<>();
         if (this.page == 0 || this.page == 1) {
-            items.add(new Object[]{"Создать чат", R.drawable.ic_send, false});
             items.add(new Object[]{"Контакты", R.drawable.ic_contacts, false});
             items.add(new Object[]{"Прочитать все", R.drawable.ic_chat_empty, false});
             items.add(new Object[]{this.chatFilter == 2 ? "Все чаты" : "Архив", R.drawable.ic_archive, false});
-            if (demoFeed()) {
-                items.add(new Object[]{"Тестовые переписки", R.drawable.ic_star, false});
-            }
-        } else if (this.page == 4) {
-            items.add(new Object[]{"Создать сообщество", R.drawable.ic_community_rail, false});
-            items.add(new Object[]{"Обновить", R.drawable.ic_repost, false});
         } else if (this.page == 6) {
-            items.add(new Object[]{"Что нового?", R.drawable.ic_send, false});
-            items.add(new Object[]{"Изменить профиль", R.drawable.ic_profile_edit, false});
             items.add(new Object[]{"Новая папка", R.drawable.ic_image, false});
-            items.add(new Object[]{"Обновить", R.drawable.ic_repost, false});
         } else if (this.page == 7) {
             items.add(new Object[]{"Новый звонок", R.drawable.ic_audio_call, false});
-            items.add(new Object[]{"Обновить", R.drawable.ic_repost, false});
         }
         items.add(new Object[]{"Уведомления", R.drawable.ic_notification_bell, false});
         items.add(new Object[]{"Настройки", R.drawable.ic_settings, false});
@@ -8195,9 +8069,8 @@ public final class MainActivity extends Activity {
                 return;
             }
             switch (label) {
-                case "Создать чат":
                 case "Новый звонок":
-                    newChat();
+                    pickCallTarget();
                     break;
                 case "Контакты":
                     selectAllChatsTab(4);
@@ -8218,24 +8091,8 @@ public final class MainActivity extends Activity {
                     showMainMessages();
                     selectHeaderFilter(0);
                     break;
-                case "Тестовые переписки":
-                    seedDemoChats(true);
-                    Toast.makeText(this, "Тестовые переписки добавлены", Toast.LENGTH_SHORT).show();
-                    break;
-                case "Создать сообщество":
-                    createCommunity();
-                    break;
-                case "Что нового?":
-                    openPostComposer();
-                    break;
-                case "Изменить профиль":
-                    editWallProfile(wallProfileKey());
-                    break;
                 case "Новая папка":
                     createFolder();
-                    break;
-                case "Обновить":
-                    render();
                     break;
                 default:
                     openPage(2);
@@ -9167,93 +9024,15 @@ public final class MainActivity extends Activity {
         return tabs;
     }
 
-    private void buildClipsTabs(LinearLayout header) {
-        this.clipsTabs = new SlidingTabs(headerAccentPill());
-        GradientDrawable track = new GradientDrawable();
-        track.setColor(this.dark ? 0x26FFFFFF : 0x16000000);
-        track.setCornerRadius(dp(28.0f));
-        this.clipsTabs.setBackground(track);
-        header.addView(this.clipsTabs, new LinearLayout.LayoutParams(-2, -2));
-        LinearLayout row = new LinearLayout(this);
-        row.setPadding(dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f));
-        this.clipsTabs.addView(row, new FrameLayout.LayoutParams(-2, -2));
-        clipsHeaderButton(row, "+", "Добавить клип", () -> MainActivity.this.pickClipVideo());
-        this.clipsChoices[0] = clipsHeaderButton(row, "▦", "Все клипы", () -> selectClipsTab(false));
-        this.clipsChoices[1] = clipsHeaderButton(row, "☆", "Рекомендации", () -> selectClipsTab(true));
-        row.addOnLayoutChangeListener((view, i, i2, i3, i4, i5, i6, i7, i8) -> {
-            if (i3 - i != i7 - i5) {
-                this.clipsTabs.moveTo(this.clipsChoices[this.clipRecommendations ? 1 : 0], false);
-            }
 
-        });
-    }
 
-    private TextView clipsHeaderButton(LinearLayout row, String icon, String label, final Runnable action) {
-        TextView button = text(icon, 22, headerInk(), true);
-        button.setGravity(Gravity.CENTER);
-        button.setContentDescription(label);
-        button.setTooltipText(label);
-        button.setFocusable(true);
-        button.setOnClickListener(view -> action.run());
-        row.addView(button, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
-        return button;
-    }
 
-    private void selectClipsTab(boolean z) {
-        if (this.clipRecommendations == z) {
-            return;
-        }
-        this.clipRecommendations = z;
-        this.clipsTabs.moveTo(this.clipsChoices[z ? 1 : 0], true);
-        render();
-    }
 
-    private String clipsKey() {
-        return "clips." + owner();
-    }
 
-    private void showClips() {
-        if (this.clipRecommendations) {
-            newCard().addView(text("Рекомендаций пока нет.", 15, muted(), false));
-            return;
-        }
-        TreeSet<String> clips = new TreeSet<>(this.preferences.getStringSet(clipsKey(), Collections.emptySet()));
-        if (clips.isEmpty()) {
-            newCard().addView(text("Клипов пока нет.", 15, muted(), false));
-            return;
-        }
-        int number = 1;
-        Iterator<String> it = clips.iterator();
-        while (it.hasNext()) {
-            final String clip = it.next();
-            int number2 = number + 1;
-            Button play = button("▶  Клип " + number, false);
-            newCard().addView(play);
-            play.setOnClickListener(v -> {
-                try {
-                    startActivity(new Intent("android.intent.action.VIEW").setDataAndType(Uri.parse(clip), "video/*").addFlags(1));
-                } catch (ActivityNotFoundException | SecurityException e) {
-                    Toast.makeText(this, "Не удалось открыть видео", Toast.LENGTH_SHORT).show();
-                }
-
-            });
-            number = number2;
-        }
-    }
-
-    public void pickClipVideo() {
-        Intent picker = new Intent("android.intent.action.OPEN_DOCUMENT").addCategory("android.intent.category.OPENABLE").setType("video/*");
-        try {
-            startActivityForResult(picker, 44);
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, "Выбор видео недоступен", Toast.LENGTH_SHORT).show();
-        }
-    }
 
     private void renderSectionTabs() {
         // Вкладки настроек и клипов уже есть пилюлями над содержимым — в шапке их не дублируем.
         updateSectionTabs(this.settingsTabs, this.settingsChoices, false, this.settingsTab);
-        updateSectionTabs(this.clipsTabs, this.clipsChoices, false, this.clipRecommendations ? 1 : 0);
     }
 
     private void updateSectionTabs(SlidingTabs tabs, TextView[] choices, boolean visible, int selected) {
@@ -9285,9 +9064,8 @@ public final class MainActivity extends Activity {
     private void showSettings() {
         settingsSection("Приложение", R.drawable.ic_settings);
         showAppSettings();
-        settingsSection("Аккаунт", R.drawable.ic_feed_profile);
+        settingsSection("Подключение", R.drawable.ic_server); // аккаунт и сервер — один раздел
         showAccountSettings();
-        settingsSection("Сервер", R.drawable.ic_server);
         showServerSettings();
     }
 
@@ -9303,7 +9081,6 @@ public final class MainActivity extends Activity {
         this.content.addView(header);
     }
 
-    /** Менеджер тем: режим (светлая/тёмная) и палитра — «Основная» и «Другие палитры». */
     /** Менеджер тем: режим (светлая/тёмная) и палитры по группам: Основная · Палитры · AOS · Плоские цвета. */
     private void showThemeManager() {
         final Dialog sheet = new Dialog(this);
@@ -9397,17 +9174,6 @@ public final class MainActivity extends Activity {
 
     private void showAppSettings() {
         LinearLayout card = newCard();
-        Switch theme = new Switch(this);
-        theme.setText("Тёмная тема");
-        theme.setTextColor(ink());
-        theme.setPadding(0, dp(12.0f), 0, dp(12.0f));
-        theme.setChecked(this.dark);
-        card.addView(theme);
-        theme.setOnCheckedChangeListener((v, checked) -> {
-            this.preferences.edit().putBoolean("dark", checked).apply();
-            recreate();
-
-        });
         Switch pastelSwitch = new Switch(this);
         pastelSwitch.setText("Пастельные цвета");
         pastelSwitch.setTextColor(ink());
@@ -9436,26 +9202,6 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams themesParams = new LinearLayout.LayoutParams(-1, -2);
         themesParams.bottomMargin = dp(8.0f);
         card.addView(themes, themesParams);
-        Switch demo = new Switch(this);
-        demo.setText("Тестовый контент в Ленте");
-        demo.setTextColor(ink());
-        demo.setPadding(0, dp(12.0f), 0, dp(12.0f));
-        demo.setChecked(demoFeed());
-        card.addView(demo);
-        demo.setOnCheckedChangeListener((v, checked) -> this.preferences.edit().putBoolean("demoFeed", checked).apply());
-        Button reset = button("Очистить и залить тестовый контент", false);
-        reset.setOnClickListener(v -> confirmResetToDemo());
-        LinearLayout.LayoutParams resetParams = new LinearLayout.LayoutParams(-1, -2);
-        resetParams.bottomMargin = dp(8.0f);
-        card.addView(reset, resetParams);
-        Button demoChats = button("Добавить тестовые переписки", false);
-        demoChats.setOnClickListener(v -> {
-            seedDemoChats(true);
-            Toast.makeText(this, "Тестовые переписки добавлены в «Чаты»", Toast.LENGTH_SHORT).show();
-        });
-        LinearLayout.LayoutParams demoChatsParams = new LinearLayout.LayoutParams(-1, -2);
-        demoChatsParams.bottomMargin = dp(8.0f);
-        card.addView(demoChats, demoChatsParams);
         this.updateText = text("", 14, muted(), false);
         this.updateText.setPadding(0, dp(8.0f), 0, dp(8.0f));
         card.addView(this.updateText);
@@ -9470,7 +9216,46 @@ public final class MainActivity extends Activity {
 
         });
         refreshUpdateControls();
+        // «Для разработчика»: тестовый контент — свёрнуто, чтобы не мешало.
+        final LinearLayout dev = column();
+        dev.setVisibility(this.devOpen ? View.VISIBLE : View.GONE);
+        final TextView devToggle = text("Для разработчика", 14, muted(), true);
+        devToggle.setPadding(dp(2.0f), dp(14.0f), 0, dp(6.0f));
+        devToggle.setGravity(Gravity.CENTER_VERTICAL);
+        final Drawable chevron = getDrawable(R.drawable.ic_arrow_down).mutate();
+        chevron.setTint(muted());
+        chevron.setBounds(0, 0, dp(18.0f), dp(18.0f));
+        devToggle.setCompoundDrawablesRelative(null, null, chevron, null);
+        devToggle.setCompoundDrawablePadding(dp(6.0f));
+        devToggle.setOnClickListener(v -> {
+            this.devOpen = !this.devOpen;
+            dev.setVisibility(this.devOpen ? View.VISIBLE : View.GONE);
+        });
+        card.addView(devToggle);
+        Switch demo = new Switch(this);
+        demo.setText("Тестовый контент в Ленте");
+        demo.setTextColor(ink());
+        demo.setPadding(0, dp(12.0f), 0, dp(12.0f));
+        demo.setChecked(demoFeed());
+        dev.addView(demo);
+        demo.setOnCheckedChangeListener((v, checked) -> this.preferences.edit().putBoolean("demoFeed", checked).apply());
+        Button reset = button("Очистить и залить тестовый контент", false);
+        reset.setOnClickListener(v -> confirmResetToDemo());
+        LinearLayout.LayoutParams resetParams = new LinearLayout.LayoutParams(-1, -2);
+        resetParams.bottomMargin = dp(8.0f);
+        dev.addView(reset, resetParams);
+        Button demoChats = button("Добавить тестовые переписки", false);
+        demoChats.setOnClickListener(v -> {
+            seedDemoChats(true);
+            Toast.makeText(this, "Тестовые переписки добавлены в «Чаты»", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams demoChatsParams = new LinearLayout.LayoutParams(-1, -2);
+        demoChatsParams.bottomMargin = dp(8.0f);
+        dev.addView(demoChats, demoChatsParams);
+        card.addView(dev);
     }
+
+    private boolean devOpen;
 
     private void showAccountSettings() {
         LinearLayout card = newCard();
@@ -9538,7 +9323,7 @@ public final class MainActivity extends Activity {
         overview.addView(text(active, 15, muted(), false));
         LinearLayout cloudCard = newCard();
         cloudCard.addView(text("chatPuls Cloud", 19, ink(), true));
-        cloudCard.addView(text(cloud.isEmpty() ? "Укажите HTTPS-адрес сервера Oracle Cloud." : cloud, 14, muted(), false));
+        cloudCard.addView(text(cloud.isEmpty() ? "Укажите HTTPS-адрес своего сервера (VPS)." : cloud, 14, muted(), false));
         Button cloudConnect = button(cloud.isEmpty() ? "Настроить chatPuls Cloud" : "Выбрать chatPuls Cloud", false);
         cloudCard.addView(cloudConnect, new LinearLayout.LayoutParams(-1, -2));
         cloudConnect.setOnClickListener(v -> {
@@ -10136,30 +9921,6 @@ public final class MainActivity extends Activity {
             }
             return;
         }
-        if (requestCode == 44) {
-            if (resultCode == -1 && data != null && data.getData() != null) {
-                Uri clip = data.getData();
-                try {
-                    getContentResolver().takePersistableUriPermission(clip, 1);
-                    String key = clipsKey();
-                    HashSet<String> clips = new HashSet<>(this.preferences.getStringSet(key, Collections.emptySet()));
-                    clips.add(clip.toString());
-                    this.preferences.edit().putStringSet(key, clips).apply();
-                    if (this.page == 5) {
-                        if (this.clipRecommendations) {
-                            selectClipsTab(false);
-                        } else {
-                            render();
-                        }
-                    }
-                    return;
-                } catch (SecurityException e) {
-                    Toast.makeText(this, "Не удалось сохранить доступ к видео", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-            }
-            return;
-        }
         if (requestCode == ALBUM_PICKER) {
             if (resultCode == -1 && data != null) {
                 addAlbumPhotos(data);
@@ -10405,7 +10166,6 @@ public final class MainActivity extends Activity {
         this.headerBack.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.headerAction.setVisibility(View.GONE); // синхронизация идёт сама
         this.audioCallButton.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
-        this.videoCallButton.setVisibility(View.GONE); // видеозвонков пока нет — кнопку не показываем
         this.chatMenuButton.setVisibility(this.peer == null ? View.GONE : View.VISIBLE);
         if (this.peer != null) {
             setTitle(this.peer);
@@ -10430,10 +10190,6 @@ public final class MainActivity extends Activity {
         }
         if (this.page == 4) {
             setTitle("Сообщества");
-            return;
-        }
-        if (this.page == 5) {
-            setTitle("Клипы");
             return;
         }
         if (this.page == 7) {
