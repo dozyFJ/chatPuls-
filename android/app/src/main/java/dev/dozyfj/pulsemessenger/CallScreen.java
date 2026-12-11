@@ -206,44 +206,71 @@ final class CallScreen {
     }
 
     private Button micButton;
-    private TextView micLabel;
 
-    /** Круглая кнопка микрофона с иконкой и подписью под ней (а не пилюля, похожая на статус). */
-    Button microphone(Runnable run) {
+    /** Круглая кнопка-инструмент с иконкой и подписью (микрофон, динамик, чат, свернуть, Bluetooth). */
+    Button tool(int icon, String label, Runnable run) {
         LinearLayout column = new LinearLayout(this.activity);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_HORIZONTAL);
         Button action = control("", theme[9], run);
+        column.addView(action, new LinearLayout.LayoutParams(dp(58), dp(58)));
+        TextView caption = label(label, 12, 0xCCFFFFFF, false);
+        caption.setSingleLine(true);
+        caption.setPadding(0, dp(6), 0, 0);
+        column.addView(caption, new LinearLayout.LayoutParams(-2, -2));
+        action.setTag(caption);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1.0f);
+        this.microphoneRow.addView(column, params);
+        setTool(action, false, icon, label);
+        return action;
+    }
+
+    /** Состояние кнопки-инструмента: включённая — белый круг с тёмной иконкой. */
+    void setTool(Button action, boolean on, int icon, String label) {
+        android.graphics.drawable.Drawable drawable = this.activity.getDrawable(icon).mutate();
+        drawable.setTint(on ? 0xFF1A1C1E : 0xFFFFFFFF);
+        action.setForeground(new android.graphics.drawable.InsetDrawable(drawable, dp(17)));
         GradientDrawable round = new GradientDrawable();
         round.setShape(GradientDrawable.OVAL);
-        round.setColor(theme[9]);
+        round.setColor(on ? 0xFFFFFFFF : theme[9]);
         action.setBackground(round);
-        action.setContentDescription("Микрофон");
-        this.micButton = action;
-        column.addView(action, new LinearLayout.LayoutParams(dp(60), dp(60)));
-        this.micLabel = label("Микрофон", 12, 0xCCFFFFFF, false);
-        this.micLabel.setPadding(0, dp(6), 0, 0);
-        column.addView(this.micLabel, new LinearLayout.LayoutParams(-2, -2));
-        this.microphoneRow.addView(column, new LinearLayout.LayoutParams(-2, -2));
-        setMuted(false);
-        return action;
+        action.setContentDescription(label);
+        if (action.getTag() instanceof TextView) {
+            ((TextView) action.getTag()).setText(label);
+        }
+    }
+
+    Button microphone(Runnable run) {
+        this.micButton = tool(R.drawable.ic_mic, "Микрофон", run);
+        return this.micButton;
     }
 
     /** Микрофон выключен — перечёркнутая иконка на светлом круге. */
     void setMuted(boolean muted) {
-        if (this.micButton == null) {
-            return;
+        if (this.micButton != null) {
+            setTool(this.micButton, muted, muted ? R.drawable.ic_mic_off : R.drawable.ic_mic, muted ? "Без звука" : "Микрофон");
         }
-        android.graphics.drawable.Drawable icon = this.activity.getDrawable(muted ? R.drawable.ic_mic_off : R.drawable.ic_mic).mutate();
-        icon.setTint(muted ? 0xFF1A1C1E : 0xFFFFFFFF);
-        android.graphics.drawable.InsetDrawable centered = new android.graphics.drawable.InsetDrawable(icon, dp(18));
-        this.micButton.setForeground(centered);
-        GradientDrawable round = new GradientDrawable();
-        round.setShape(GradientDrawable.OVAL);
-        round.setColor(muted ? 0xFFFFFFFF : theme[9]);
-        this.micButton.setBackground(round);
-        this.micButton.setContentDescription(muted ? "Микрофон выключен" : "Микрофон включён");
-        this.micLabel.setText(muted ? "Без звука" : "Микрофон");
+    }
+
+    /** Свернуть экран звонка (звонок продолжается) и вернуть обратно. */
+    void hide() {
+        this.dialog.hide();
+    }
+
+    void reopen() {
+        this.dialog.show();
+    }
+
+    boolean isShowing() {
+        return this.dialog.isShowing();
+    }
+
+    static int accent() {
+        return theme[0];
+    }
+
+    static int onAccent() {
+        return theme[1];
     }
 
     private Button control(String name, int color, final Runnable run) {

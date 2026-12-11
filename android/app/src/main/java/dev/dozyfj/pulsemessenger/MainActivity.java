@@ -372,6 +372,14 @@ public final class MainActivity extends Activity {
                 peerAvatar = MainActivity.this.peerAvatar((String) obj);
                 return peerAvatar;
         });
+        // Кнопка «Чат» на экране звонка: экран сворачивается, открывается переписка, звонок продолжается.
+        this.calls.setOpenChat(name -> {
+            this.page = 0;
+            this.openProfile = null;
+            this.friendsOpen = false;
+            this.peer = name;
+            render();
+        });
         this.updates = UpdateManager.get(this);
         this.phoneHost = PhoneHost.get(this);
         if (PhoneHost.wanted(this) && this.phoneHost.phase() == PhoneHost.Phase.STOPPED) {

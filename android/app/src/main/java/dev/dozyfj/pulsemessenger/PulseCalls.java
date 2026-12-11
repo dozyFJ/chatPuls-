@@ -69,6 +69,11 @@ final class PulseCalls {
         final String id;
         Button muteButton;
         boolean muted;
+        Button speakerButton;
+        boolean speaker;
+        Button bluetoothButton;
+        boolean bluetooth;
+        TextView returnBar;
         final String offer;
         final String peer;
         boolean published;
@@ -310,6 +315,17 @@ final class PulseCalls {
             session.web = new WebView(this.activity);
             session.dialog.attachMedia(session.web);
             session.muteButton = session.dialog.microphone(() -> PulseCalls.toggleMute(session));
+            session.speakerButton = session.dialog.tool(R.drawable.ic_volume_up, "Динамик", () -> toggleSpeaker(session));
+            if (bluetoothDevice() != null) {
+                session.bluetoothButton = session.dialog.tool(R.drawable.ic_bluetooth, "Гарнитура", () -> toggleBluetooth(session));
+            }
+            session.dialog.tool(R.drawable.ic_chat_empty, "Чат", () -> {
+                minimize(session);
+                if (this.openChat != null) {
+                    this.openChat.accept(session.peer);
+                }
+            });
+            session.dialog.tool(R.drawable.ic_arrow_down, "Свернуть", () -> minimize(session));
             session.endButton = session.dialog.action("Отмена", 0xFFB33B45, () -> finish(session, true));
             session.dialog.show(() -> finish(session, true));
             AudioManager audio = (AudioManager) this.activity.getSystemService(AudioManager.class);
@@ -326,6 +342,134 @@ final class PulseCalls {
         } catch (RuntimeException e) {
             fail(session, "Не удалось запустить аудиосвязь");
         }
+    }
+
+    private java.util.function.Consumer<String> openChat;
+
+    /** Что сделать по кнопке «Чат» на экране звонка (MainActivity открывает переписку). */
+    void setOpenChat(java.util.function.Consumer<String> openChat) {
+        this.openChat = openChat;
+    }
+
+    private AudioManager audio() {
+        return (AudioManager) this.activity.getSystemService(AudioManager.class);
+    }
+
+    /** Подключённая Bluetooth-гарнитура для звонка (Android 12+), иначе null. */
+    private android.media.AudioDeviceInfo bluetoothDevice() {
+        if (android.os.Build.VERSION.SDK_INT < 31) {
+            return null;
+        }
+        for (android.media.AudioDeviceInfo device : audio().getAvailableCommunicationDevices()) {
+            int type = device.getType();
+            if (type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET) {
+                return device;
+            }
+        }
+        return null;
+    }
+
+    private void route(Session session) {
+        AudioManager audio = audio();
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                android.media.AudioDeviceInfo target = null;
+                if (session.bluetooth) {
+                    target = bluetoothDevice();
+                } else if (session.speaker) {
+                    for (android.media.AudioDeviceInfo device : audio.getAvailableCommunicationDevices()) {
+                        if (device.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+                            target = device;
+                        }
+                    }
+                }
+                if (target != null) {
+                    audio.setCommunicationDevice(target);
+                } else {
+                    audio.clearCommunicationDevice();
+                }
+            } else {
+                audio.setSpeakerphoneOn(session.speaker);
+            }
+        } catch (RuntimeException ignored) {
+        }
+        session.dialog.setTool(session.speakerButton, session.speaker, R.drawable.ic_volume_up, "Динамик");
+        if (session.bluetoothButton != null) {
+            session.dialog.setTool(session.bluetoothButton, session.bluetooth, R.drawable.ic_bluetooth, "Гарнитура");
+        }
+    }
+
+    private void toggleSpeaker(Session session) {
+        session.speaker = !session.speaker;
+        if (session.speaker) {
+            session.bluetooth = false;
+        }
+        route(session);
+    }
+
+    private void toggleBluetooth(Session session) {
+        session.bluetooth = !session.bluetooth;
+        if (session.bluetooth) {
+            session.speaker = false;
+        }
+        route(session);
+    }
+
+    /** Свернуть экран звонка внутри приложения: сверху плашка «Идёт звонок — вернуться». */
+    private void minimize(final Session session) {
+        if (this.active != session || session.dialog == null) {
+            return;
+        }
+        session.dialog.hide();
+        android.view.ViewGroup root = this.activity.findViewById(android.R.id.content);
+        if (root == null) {
+            return;
+        }
+        if (session.returnBar == null) {
+            TextView bar = new TextView(this.activity);
+            float density = this.activity.getResources().getDisplayMetrics().density;
+            bar.setTextColor(CallScreen.onAccent());
+            bar.setTextSize(14);
+            bar.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            bar.setGravity(android.view.Gravity.CENTER);
+            bar.setPadding(Math.round(18 * density), Math.round(10 * density), Math.round(18 * density), Math.round(10 * density));
+            android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+            pill.setColor(CallScreen.accent());
+            pill.setCornerRadius(24 * density);
+            bar.setBackground(pill);
+            bar.setElevation(8 * density);
+            bar.setOnClickListener(v -> {
+                if (this.active == session && session.dialog != null) {
+                    removeReturnBar(session);
+                    session.dialog.reopen();
+                }
+            });
+            android.widget.FrameLayout.LayoutParams params = new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+            params.topMargin = Math.round(52 * density);
+            session.returnBar = bar;
+            root.addView(bar, params);
+        }
+        updateReturnBar(session);
+    }
+
+    private void updateReturnBar(final Session session) {
+        if (session.returnBar == null || this.active != session) {
+            return;
+        }
+        String time = "";
+        if (session.connectedAt > 0) {
+            long seconds = (SystemClock.elapsedRealtime() - session.connectedAt) / 1000;
+            time = String.format(Locale.getDefault(), " · %02d:%02d", seconds / 60, seconds % 60);
+        }
+        session.returnBar.setText("Звонок @" + session.peer + time + " — вернуться");
+        this.main.postDelayed(() -> updateReturnBar(session), 1000L);
+    }
+
+    private void removeReturnBar(Session session) {
+        if (session.returnBar != null && session.returnBar.getParent() instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) session.returnBar.getParent()).removeView(session.returnBar);
+        }
+        session.returnBar = null;
     }
 
     static void toggleMute(Session session) {
@@ -565,6 +709,7 @@ final class PulseCalls {
             }
             request(session, "end", null, reason);
         }
+        removeReturnBar(session);
         if (session.dialog != null) {
             session.dialog.dismiss();
         }
@@ -578,7 +723,16 @@ final class PulseCalls {
             session.web.destroy();
         }
         if (session.previousAudioMode >= 0) {
-            ((AudioManager) this.activity.getSystemService(AudioManager.class)).setMode(session.previousAudioMode);
+            AudioManager audio = (AudioManager) this.activity.getSystemService(AudioManager.class);
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    audio.clearCommunicationDevice();
+                } else {
+                    audio.setSpeakerphoneOn(false);
+                }
+            } catch (RuntimeException ignored) {
+            }
+            audio.setMode(session.previousAudioMode);
         }
         this.finished.accept(session.account, new CallHistory.Entry(session.peer, !session.outgoing(), outcome, session.startedAt));
     }
