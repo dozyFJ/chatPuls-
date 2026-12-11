@@ -2931,6 +2931,18 @@ public final class MainActivity extends Activity {
         return !this.preferences.getString(storyKey() + "uri", "").isEmpty() && System.currentTimeMillis() - time < STORY_LIFETIME;
     }
 
+    private ImageView storyArrow(boolean forward) {
+        ImageView arrow = new ImageView(this);
+        arrow.setImageResource(R.drawable.ic_back);
+        arrow.setRotation(forward ? 180.0f : 0.0f);
+        arrow.setImageTintList(ColorStateList.valueOf(ink()));
+        arrow.setPadding(dp(6.0f), dp(6.0f), dp(6.0f), dp(6.0f));
+        arrow.setBackground(surface(containerHigh(), 16, 0));
+        arrow.setContentDescription(forward ? "Дальше" : "Назад");
+        pop(arrow, 0.9f);
+        return arrow;
+    }
+
     private void showStories(LinearLayout parent) {
         HorizontalScrollView scroller = new HorizontalScrollView(this);
         scroller.setHorizontalScrollBarEnabled(false);
@@ -2939,9 +2951,25 @@ public final class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_HORIZONTAL);
         row.setPadding(0, dp(2.0f), 0, dp(2.0f));
         scroller.addView(row, new FrameLayout.LayoutParams(-1, -2));
+        // Кружки по центру, по бокам — стрелки «‹ ›» (листают на три кружка, видны только если есть куда листать).
+        LinearLayout band = new LinearLayout(this);
+        band.setGravity(Gravity.CENTER_VERTICAL);
+        final ImageView left = storyArrow(false);
+        final ImageView right = storyArrow(true);
+        band.addView(left, new LinearLayout.LayoutParams(dp(32.0f), dp(32.0f)));
+        band.addView(scroller, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        band.addView(right, new LinearLayout.LayoutParams(dp(32.0f), dp(32.0f)));
+        left.setOnClickListener(v -> scroller.smoothScrollBy(-dp(228.0f), 0));
+        right.setOnClickListener(v -> scroller.smoothScrollBy(dp(228.0f), 0));
+        Runnable arrows = () -> {
+            left.setAlpha(scroller.canScrollHorizontally(-1) ? 1.0f : 0.25f);
+            right.setAlpha(scroller.canScrollHorizontally(1) ? 1.0f : 0.25f);
+        };
+        scroller.setOnScrollChangeListener((v, x, y, ox, oy) -> arrows.run());
+        scroller.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> arrows.run());
         LinearLayout.LayoutParams scrollerParams = new LinearLayout.LayoutParams(-1, -2);
-        scrollerParams.bottomMargin = dp(12.0f);
-        parent.addView(scroller, scrollerParams);
+        scrollerParams.bottomMargin = dp(8.0f);
+        parent.addView(band, scrollerParams);
 
         List<String> peers = this.store.chats(owner());
         for (int i = 0; i < peers.size() && i < 30; i++) {
@@ -3144,6 +3172,9 @@ public final class MainActivity extends Activity {
     }
 
     private void showFeedPage() {
+        if (this.feedSection == PROFILE_RECS && this.openFolder == null && this.feedFilter != FEED_RECS && this.feedFilter != FEED_LIKES) {
+            showStories(this.content); // в «Ленте» истории — самым верхом, над поиском
+        }
         if (this.feedSection != PROFILE_ALBUM && this.openFolder == null) {
             addChatSearchPill();
             addProfileTabs();
@@ -3160,10 +3191,6 @@ public final class MainActivity extends Activity {
                 this.content.addView(hint);
                 showSocialFeed(true, true, true);
             } else {
-                if (this.feedFilter != FEED_RECS) {
-                    profileSectionHeader(this.content, "Истории");
-                    showStories(this.content);
-                }
                 showSocialFeed(this.feedFilter != FEED_RECS, this.feedFilter != FEED_FOLLOWING, false);
                 if (this.feedFilter == FEED_RECS) { // люди — только в «Рекомендациях» и в «Друзьях», не в общей ленте
                     TextView people = text("Кого добавить", 13, muted(), true);
