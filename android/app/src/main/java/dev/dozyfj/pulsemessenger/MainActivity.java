@@ -3152,6 +3152,7 @@ public final class MainActivity extends Activity {
         } else {
             showMyWall(this.content, true);
             showGallery();
+            profileSectionHeader(this.content, "Записи");
             if (onlineAccount()) {
                 // Новая запись — плавающей кнопкой «Что нового?» (openPostComposer), не карточкой.
                 showServerFeed();
@@ -5238,7 +5239,11 @@ public final class MainActivity extends Activity {
                     (post.optString("author").equals(user()) ? mine : others).put(post);
                 }
             }
-            feedSection(list, "Мои записи", mine); // записи друзей и сообществ — во вкладке «Лента»
+            if (mine.length() == 0) {
+                newCard(list).addView(text("Записей пока нет — нажмите «Что нового?».", 14, muted(), false));
+            } else {
+                showPosts(list, mine, null); // заголовок «Записи» уже есть над секцией
+            }
         }, () -> {
             list.removeAllViews();
             newCard(list).addView(text("Нет связи с сервером", 14, muted(), false));
@@ -5281,60 +5286,7 @@ public final class MainActivity extends Activity {
         });
     }
 
-    /** Счётчики друзей в шапке своего профиля. */
-    /** Друзья · Подписчики · Подписки — отдельными плашками под баннером профиля. */
-    private void addSocialPills(LinearLayout parent) {
-        if (!onlineAccount()) {
-            return;
-        }
-        LinearLayout row = new LinearLayout(this);
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-        rowParams.bottomMargin = dp(12.0f);
-        parent.addView(row, rowParams);
-        String[] labels = {"Друзья", "Подписчики", "Подписки"};
-        String[] keys = {"friends", "followers", "following"};
-        final TextView[] values = new TextView[3];
-        for (int i = 0; i < 3; i++) {
-            LinearLayout pill = column();
-            pill.setGravity(Gravity.CENTER);
-            pill.setPadding(0, dp(10.0f), 0, dp(10.0f));
-            pill.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), card(), null));
-            pill.setFocusable(true);
-            pill.setContentDescription(labels[i]);
-            pill.setOnClickListener(v -> openFriends());
-            pop(pill, 0.95f);
-            values[i] = text("—", 18, ink(), true);
-            values[i].setGravity(Gravity.CENTER);
-            pill.addView(values[i], new LinearLayout.LayoutParams(-1, -2));
-            TextView caption = text(labels[i], 12, muted(), false);
-            caption.setGravity(Gravity.CENTER);
-            caption.setSingleLine(true);
-            pill.addView(caption, new LinearLayout.LayoutParams(-1, -2));
-            LinearLayout.LayoutParams pillParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
-            if (i > 0) {
-                pillParams.setMarginStart(dp(8.0f));
-            }
-            row.addView(pill, pillParams);
-        }
-        serverCall("/v1/friends", null, result -> {
-            for (int i = 0; i < 3; i++) {
-                values[i].setText(String.valueOf(result.optInt(keys[i])));
-            }
-        }, null);
-    }
 
-    private void addSocialCounters(LinearLayout fields) {
-        if (!onlineAccount()) {
-            return;
-        }
-        final TextView counters = text("Друзья …  ·  Подписчики …  ·  Подписки …", 13, accent(), true);
-        counters.setPadding(0, dp(6.0f), 0, dp(4.0f));
-        counters.setFocusable(true);
-        counters.setOnClickListener(v -> openFriends());
-        fields.addView(counters);
-        serverCall("/v1/friends", null, result -> counters.setText("Друзья " + result.optInt("friends") + "  ·  Подписчики "
-                + result.optInt("followers") + "  ·  Подписки " + result.optInt("following") + "  ›"), null);
-    }
 
     // ---- Стена: свои записи (пока хранятся на устройстве) ----
 
@@ -5566,9 +5518,7 @@ public final class MainActivity extends Activity {
 
     /** «Моя галерея» в Ленте: горизонтальный ряд папок-баннеров. */
     private void showGallery() {
-        TextView title = text("Моя галерея", 16, ink(), true);
-        title.setPadding(dp(4.0f), dp(4.0f), 0, dp(8.0f));
-        this.content.addView(title);
+        profileSectionHeader(this.content, "Галерея");
         HorizontalScrollView slider = new HorizontalScrollView(this);
         slider.setHorizontalScrollBarEnabled(false);
         slider.setClipToPadding(false);
@@ -5882,21 +5832,24 @@ public final class MainActivity extends Activity {
     }
 
     /** Шапка профиля: фон (своё фото), аватар поверх фона, chatId и почта. */
+    /**
+     * Своя страница профиля — по образцу стены сообщества: карточка-шапка (фото с историей, имя, @chatId, пилюля «Изменить»),
+     * затем секции: «Разделы» (слайдер карточек: друзья, подписчики, подписки, история), «Галерея», «Записи».
+     */
     private void showMyWall(LinearLayout parent, boolean showSections) {
-        String key = wallProfileKey();
+        final String key = wallProfileKey();
+        // ---- Шапка-карточка: фон профиля (если задан) под затемнением ----
         FrameLayout backdrop = new FrameLayout(this);
-        backdrop.setBackground(glass(22));
+        backdrop.setBackground(card());
         backdrop.setClipToOutline(true);
         LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
-        cardParams.bottomMargin = dp(12.0f);
+        cardParams.bottomMargin = dp(4.0f);
         parent.addView(backdrop, cardParams);
-
         Bitmap coverImage = loadImage(key, "cover");
         if (coverImage != null) {
             ImageView picture = new ImageView(this) {
                 @Override
                 protected void onMeasure(int widthSpec, int heightSpec) {
-                    // При первом замере размер карточки задают её поля, а не исходное фото.
                     int width = MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(widthSpec) : 0;
                     int height = MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(heightSpec) : 0;
                     setMeasuredDimension(width, height);
@@ -5907,52 +5860,25 @@ public final class MainActivity extends Activity {
             picture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             backdrop.addView(picture, new FrameLayout.LayoutParams(-1, -1));
         }
-        LinearLayout card = column();
+        LinearLayout banner = column();
+        banner.setPadding(dp(14.0f), dp(14.0f), dp(14.0f), dp(14.0f));
         if (coverImage != null) {
-            card.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, this.dark
-                    ? new int[]{0x66101418, 0xF0101418}
-                    : new int[]{0x66F7F9FF, 0xF5F7F9FF}));
+            banner.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, this.dark
+                    ? new int[]{0x55101418, 0xF0101418} : new int[]{0x55F7F9FF, 0xF5F7F9FF}));
+            banner.setPadding(dp(14.0f), dp(56.0f), dp(14.0f), dp(14.0f));
         }
-        backdrop.addView(card, new FrameLayout.LayoutParams(-1, -2));
-
-        TextView changeCover = text(coverImage != null ? "Сменить фон" : "Добавить фон", 12, 0xFFFFFFFF, true);
-        Drawable coverIcon = getDrawable(R.drawable.ic_image).mutate();
-        coverIcon.setTint(0xFFFFFFFF);
-        coverIcon.setBounds(0, 0, dp(16.0f), dp(16.0f));
-        changeCover.setCompoundDrawablesRelative(coverIcon, null, null, null);
-        changeCover.setCompoundDrawablePadding(dp(6.0f));
-        changeCover.setGravity(Gravity.CENTER);
-        changeCover.setPadding(dp(12.0f), 0, dp(12.0f), 0);
-        changeCover.setBackground(surface(0x66000000, 16, 0));
-        changeCover.setFocusable(true);
-        changeCover.setContentDescription("Фон профиля. Долгое нажатие убирает фон");
-        changeCover.setOnClickListener(v -> pickImage(key, "cover"));
-        if (coverImage != null) {
-            changeCover.setOnLongClickListener(v -> {
-                this.preferences.edit().remove(key + "cover").apply();
-                refreshWall();
-                syncProfileUp();
-                return true;
-            });
-        }
-        LinearLayout.LayoutParams changeParams = new LinearLayout.LayoutParams(-2, dp(32.0f));
-        changeParams.gravity = Gravity.END;
-        changeParams.setMargins(dp(12.0f), dp(10.0f), dp(12.0f), dp(4.0f));
-        card.addView(changeCover, changeParams);
-
-        LinearLayout details = new LinearLayout(this);
-        details.setGravity(Gravity.BOTTOM);
-        details.setPadding(dp(16.0f), 0, dp(12.0f), 0);
-        card.addView(details, new LinearLayout.LayoutParams(-1, -2));
+        backdrop.addView(banner, new FrameLayout.LayoutParams(-1, -2));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        banner.addView(head);
         boolean mine = hasStory();
         FrameLayout photo = new FrameLayout(this);
-        showProfilePhoto(photo, key, "♙", 34, ink());
+        showProfilePhoto(photo, key, initialOf(user().isEmpty() ? "?" : user()), 26, ink());
         if (mine) {
             ImageView preview = new ImageView(this);
             preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
             photo.addView(preview, new FrameLayout.LayoutParams(-1, -1));
-            Uri storyUri = Uri.parse(this.preferences.getString(storyKey() + "uri", ""));
-            loadThumbnail(preview, storyUri, dp(224.0f));
+            loadThumbnail(preview, Uri.parse(this.preferences.getString(storyKey() + "uri", "")), dp(160.0f));
         }
         FrameLayout story = storyCircle(photo, mine, !mine);
         story.setContentDescription(mine ? "Моя история" : "Добавить историю");
@@ -5968,70 +5894,121 @@ public final class MainActivity extends Activity {
             storyActions();
             return true;
         });
-        details.addView(story, new LinearLayout.LayoutParams(dp(76.0f), dp(76.0f)));
-        // Имя и chatId — справа от круга с фото.
-        LinearLayout names = column();
-        names.setGravity(Gravity.CENTER_VERTICAL);
-        names.setPadding(dp(12.0f), 0, dp(8.0f), 0);
+        LinearLayout.LayoutParams storyParams = new LinearLayout.LayoutParams(dp(64.0f), dp(64.0f));
+        storyParams.setMarginEnd(dp(12.0f));
+        head.addView(story, storyParams);
+        LinearLayout titles = column();
         String shownName = this.preferences.getString(key + "name", "");
-        // Если имя не задано, показываем только @chatId (без дубля ника).
-        TextView nameView = text(shownName.isEmpty() ? (onlineAccount() ? "@" + user() : "Мой профиль") : shownName, 18, ink(), true);
+        TextView nameView = text(shownName.isEmpty() ? (onlineAccount() ? "@" + user() : "Мой профиль") : shownName, 19, ink(), true);
         nameView.setSingleLine(true);
         nameView.setEllipsize(TextUtils.TruncateAt.END);
-        names.addView(nameView);
-        if (onlineAccount() && !shownName.isEmpty()) {
-            TextView idView = text("@" + user(), 14, muted(), false);
-            idView.setSingleLine(true);
-            idView.setEllipsize(TextUtils.TruncateAt.END);
-            names.addView(idView);
-        }
-        details.addView(names, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        ImageView edit = new ImageView(this);
-        edit.setImageResource(R.drawable.ic_profile_edit);
-        edit.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        edit.setImageTintList(ColorStateList.valueOf(ink()));
-        edit.setPadding(dp(11.0f), dp(11.0f), dp(11.0f), dp(11.0f));
-        edit.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x33FFFFFF : 0x22000000), surface(0, 16, surfaceOutline()), null));
-        edit.setContentDescription("Редактировать профиль");
-        edit.setTooltipText("Редактировать профиль");
-        edit.setFocusable(true);
-        edit.setOnClickListener(v -> editWallProfile(key));
-        details.addView(edit, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
-
-        LinearLayout fields = column();
-        fields.setPadding(dp(16.0f), dp(10.0f), dp(16.0f), dp(14.0f));
-        card.addView(fields, new LinearLayout.LayoutParams(-1, -2));
-        if (!onlineAccount()) {
-            TextView login = text("Войти в аккаунт", 14, onAccent(), true);
-            login.setGravity(Gravity.CENTER);
-            login.setPadding(dp(18.0f), 0, dp(18.0f), 0);
-            login.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), accentPill(20), null));
-            login.setFocusable(true);
-            login.setOnClickListener(v -> {
+        titles.addView(nameView);
+        final TextView meta = text(onlineAccount() ? (shownName.isEmpty() ? "личный профиль" : "@" + user()) : "без сервера · на этом телефоне", 13, muted(), false);
+        meta.setSingleLine(true);
+        meta.setEllipsize(TextUtils.TruncateAt.END);
+        titles.addView(meta);
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        // Пилюля действия справа — как «Вступить» у сообщества.
+        TextView action = text(onlineAccount() ? "Изменить" : "Войти", 13, onlineAccount() ? ink() : onAccent(), true);
+        action.setGravity(Gravity.CENTER);
+        action.setPadding(dp(14.0f), 0, dp(14.0f), 0);
+        action.setBackground(onlineAccount() ? surface(container(), 16, surfaceOutline()) : accentPill(16));
+        pop(action, 0.92f);
+        final boolean hasCover = coverImage != null;
+        action.setOnClickListener(v -> {
+            if (!onlineAccount()) {
                 this.settingsTab = 1;
                 openPage(2);
+                return;
+            }
+            String[] items = hasCover ? new String[]{"Редактировать профиль", "Сменить фон профиля", "Убрать фон профиля"}
+                    : new String[]{"Редактировать профиль", "Добавить фон профиля"};
+            actionSheet("Профиль", items, (d, which) -> {
+                if (which == 0) {
+                    editWallProfile(key);
+                } else if (which == 1) {
+                    pickImage(key, "cover");
+                } else {
+                    this.preferences.edit().remove(key + "cover").apply();
+                    refreshWall();
+                    syncProfileUp();
+                }
             });
-            LinearLayout.LayoutParams loginParams = new LinearLayout.LayoutParams(-2, dp(40.0f));
-            loginParams.topMargin = dp(4.0f);
-            fields.addView(login, loginParams);
-        }
+        });
+        head.addView(action, new LinearLayout.LayoutParams(-2, dp(34.0f)));
         String email = this.preferences.getString(key + "email", "");
         if (!email.isEmpty()) {
-            addProfileField(fields, "Почта", email);
+            TextView about = text(email, 14, ink(), false);
+            about.setPadding(0, dp(10.0f), 0, 0);
+            banner.addView(about, new LinearLayout.LayoutParams(-1, -2));
         }
-        if (fields.getChildCount() == 0) {
-            fields.setPadding(0, 0, 0, dp(14.0f));
+        // ---- «Разделы»: слайдер карточек, как каналы сообщества ----
+        if (!showSections) {
+            return;
         }
-        addSocialPills(parent);
-        if (false && showSections) {
-            // Вкладки профиля теперь в Pill Tab Bar внизу правой части.
-            LinearLayout tabs = new LinearLayout(this);
-            LinearLayout.LayoutParams tabsParams = new LinearLayout.LayoutParams(-1, -2);
-            tabsParams.setMargins(dp(12.0f), 0, dp(12.0f), dp(12.0f));
-            card.addView(tabs, tabsParams);
-            addProfileSection(tabs, "Стена", PROFILE_FEED);
-            addProfileSection(tabs, "Реки", PROFILE_RECS);
+        profileSectionHeader(parent, "Разделы");
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        LinearLayout cards = new LinearLayout(this);
+        strip.addView(cards, new FrameLayout.LayoutParams(-2, -2));
+        parent.addView(strip, new LinearLayout.LayoutParams(-1, -2));
+        final TextView[] counts = new TextView[3];
+        String[] labels = {"Друзья", "Подписчики", "Подписки"};
+        int[] icons = {R.drawable.ic_community_rail, R.drawable.ic_contacts, R.drawable.ic_person};
+        for (int i = 0; i < 3; i++) {
+            counts[i] = profileCard(cards, icons[i], labels[i], onlineAccount() ? "…" : "после входа", this::openFriends);
         }
+        profileCard(cards, R.drawable.ic_image, "История", mine ? "смотреть" : "добавить", () -> {
+            if (hasStory()) {
+                openStory();
+            } else {
+                pickStory();
+            }
+        });
+        if (onlineAccount()) {
+            serverCall("/v1/friends", null, result -> {
+                int friends = result.optInt("friends");
+                int followers = result.optInt("followers");
+                int following = result.optInt("following");
+                counts[0].setText(friends + " " + plural(friends, "друг", "друга", "друзей"));
+                counts[1].setText(followers + " " + plural(followers, "человек", "человека", "человек"));
+                counts[2].setText(following + " " + plural(following, "человек", "человека", "человек"));
+                meta.setText((shownName.isEmpty() ? "" : "@" + user() + " · ") + friends + " " + plural(friends, "друг", "друга", "друзей"));
+            }, null);
+        }
+    }
+
+    /** Заголовок секции страницы — как «Каналы» / «Записи» у сообщества. */
+    private void profileSectionHeader(LinearLayout parent, String title) {
+        TextView header = text(title, 13, muted(), true);
+        header.setPadding(dp(4.0f), dp(14.0f), 0, dp(6.0f));
+        parent.addView(header);
+    }
+
+    /** Карточка раздела профиля в слайдере (тот же вид, что карточка канала). Возвращает подпись для обновления. */
+    private TextView profileCard(LinearLayout cards, int iconRes, String title, String subtitle, Runnable open) {
+        LinearLayout card = column();
+        card.setPadding(dp(14.0f), dp(12.0f), dp(12.0f), dp(12.0f));
+        card.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), card(), null));
+        FrameLayout badge = new FrameLayout(this);
+        badge.setBackground(accentPill(12));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        icon.setImageTintList(ColorStateList.valueOf(onAccent()));
+        badge.addView(icon, new FrameLayout.LayoutParams(dp(20.0f), dp(20.0f), Gravity.CENTER));
+        card.addView(badge, new LinearLayout.LayoutParams(dp(36.0f), dp(36.0f)));
+        TextView name = text(title, 15, ink(), true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setPadding(0, dp(8.0f), 0, 0);
+        card.addView(name);
+        TextView sub = text(subtitle, 12, muted(), false);
+        sub.setSingleLine(true);
+        card.addView(sub);
+        pop(card, 0.95f);
+        card.setOnClickListener(v -> open.run());
+        cards.addView(card, channelCardParams());
+        return sub;
     }
 
     private void addProfileSection(LinearLayout tabs, String label, int section) {
