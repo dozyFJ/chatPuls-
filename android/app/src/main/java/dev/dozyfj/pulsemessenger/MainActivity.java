@@ -299,7 +299,8 @@ public final class MainActivity extends Activity {
     };
 
     // Фильтры звонков, которые видны пользователю (отклонённые и недоступные — только во «Всех»).
-    private static final CallFilter[] VISIBLE_CALL_FILTERS = {CallFilter.ALL, CallFilter.MISSED, CallFilter.INCOMING, CallFilter.OUTGOING};
+    // Одна пилюля «Все»: пропущенные, входящие и исходящие — разделами внутри (0.18.1).
+    private static final CallFilter[] VISIBLE_CALL_FILTERS = {CallFilter.ALL};
 
     enum CallFilter {
         ALL("Все", "Звонков пока нет."),
@@ -1235,7 +1236,10 @@ public final class MainActivity extends Activity {
         this.pullRefreshHint.setBackground(card());
         this.pullRefreshHint.setAccessibilityLiveRegion(1);
         this.pullRefreshHint.setVisibility(View.GONE);
-        body.addView(this.pullRefreshHint, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        FrameLayout.LayoutParams hintParams = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        hintParams.topMargin = dp(12.0f); // подсказка сверху — там, откуда тянем
+        this.pullRefreshHint.setElevation(dp(6.0f));
+        body.addView(this.pullRefreshHint, hintParams);
         // Кнопка возврата в навигатор вместо шапки.
         this.menuFab = text("☰", 20, ink(), true);
         this.menuFab.setGravity(Gravity.CENTER);
@@ -1278,7 +1282,7 @@ public final class MainActivity extends Activity {
                 this.swipeY = event.getRawY();
                 this.canPullRefresh = !this.feedOpen && !this.waitingForRefresh && this.peerPanel == null
                         && (isMainPage() || this.peer != null)
-                        && containsTouch(this.scroll, event) && !this.scroll.canScrollVertically(1)
+                        && containsTouch(this.scroll, event) && !this.scroll.canScrollVertically(-1) // в самом начале страницы
                         && !containsTouch(this.alphabetRail, event) && !containsTouch(this.createButton, event);
                 this.pullingRefresh = false;
                 this.swipedChat = null;
@@ -1320,7 +1324,7 @@ public final class MainActivity extends Activity {
                     return true;
                 }
                 if (this.canPullRefresh) {
-                    float lift = this.swipeY - event.getRawY();
+                    float lift = event.getRawY() - this.swipeY; // палец ведём сверху вниз
                     float sideways = Math.abs(event.getRawX() - this.swipeX);
                     if (!this.pullingRefresh && lift >= dp(14.0f) && lift > sideways * 1.5f) {
                         this.pullingRefresh = true;
@@ -1337,12 +1341,12 @@ public final class MainActivity extends Activity {
                             this.canPullRefresh = false;
                             this.pullingRefresh = false;
                             if (ready) {
-                                refreshFromBottom();
+                                refreshFromPull();
                             } else {
                                 this.pullRefreshHint.setVisibility(View.GONE);
                             }
                         } else {
-                            showPullRefreshHint(ready ? "Отпустите, чтобы обновить" : "Потяните вверх, чтобы обновить", false);
+                            showPullRefreshHint(ready ? "Готово — обновим" : "Проведите пальцем сверху вниз, чтобы обновить", false);
                         }
                         return true;
                     }
@@ -1440,7 +1444,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void refreshFromBottom() {
+    private void refreshFromPull() {
         if (this.page == 7) {
             showCallHistory();
             showPullRefreshHint("Обновлено", true);
@@ -1987,28 +1991,27 @@ public final class MainActivity extends Activity {
     /** Звонки: вкладки-пилюли (Все · Пропущенные · Входящие · Исходящие), внутри — разделы по дням. */
     private void showCallHistory() {
         this.content.removeAllViews();
-        java.util.LinkedHashMap<String, List<CallHistory.Entry>> days = new java.util.LinkedHashMap<>();
+        this.callFilter = CallFilter.ALL;
+        // Разделы по типу звонка (без «Сегодня/Вчера»): дата — справа в строке.
+        List<CallHistory.Entry> missed = new ArrayList<>();
+        List<CallHistory.Entry> incoming = new ArrayList<>();
+        List<CallHistory.Entry> outgoing = new ArrayList<>();
         for (CallHistory.Entry entry : this.callHistory.entries(owner())) {
-            if (!this.callFilter.matches(entry)) {
-                continue;
-            }
-            String day;
-            if (DateUtils.isToday(entry.time())) {
-                day = "Сегодня";
-            } else if (DateUtils.isToday(entry.time() + DateUtils.DAY_IN_MILLIS)) {
-                day = "Вчера";
+            if (CallFilter.MISSED.matches(entry)) {
+                missed.add(entry);
+            } else if (entry.incoming()) {
+                incoming.add(entry);
             } else {
-                day = DateUtils.formatDateTime(this, entry.time(), DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_NO_YEAR);
+                outgoing.add(entry);
             }
-            days.computeIfAbsent(day, k -> new ArrayList<>()).add(entry);
         }
-        if (days.isEmpty()) {
-            emptyState(this.content, R.drawable.ic_audio_call, this.callFilter.empty, null, null);
+        if (missed.isEmpty() && incoming.isEmpty() && outgoing.isEmpty()) {
+            emptyState(this.content, R.drawable.ic_audio_call, CallFilter.ALL.empty, null, null);
             return;
         }
-        for (java.util.Map.Entry<String, List<CallHistory.Entry>> day : days.entrySet()) {
-            addCallSection(day.getKey(), 0, 0, day.getValue());
-        }
+        addCallSection("Пропущенные", 0, 0, missed);
+        addCallSection("Входящие", 0, 0, incoming);
+        addCallSection("Исходящие", 0, 0, outgoing);
     }
 
     private void addCallSection(String title, int icon, int tint, List<CallHistory.Entry> entries) {
@@ -2056,7 +2059,7 @@ public final class MainActivity extends Activity {
             texts.addView(text(entry.peer(), 15, missed ? rowTint : ink(), true));
             texts.addView(text((entry.incoming() ? "Входящий" : "Исходящий") + " · " + entry.outcome().label, 12, muted(), false));
             row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
-            row.addView(text(DateFormat.getTimeFormat(this).format(Long.valueOf(entry.time())), 12, muted(), false)); // день — в заголовке раздела
+            row.addView(text(chatListTime(entry.time()), 12, muted(), false)); // сегодня — время, раньше — «Вчера», день недели или дата
             group.addView(row, new LinearLayout.LayoutParams(-1, dp(60.0f)));
         }
     }
@@ -7574,6 +7577,10 @@ public final class MainActivity extends Activity {
     }
 
     private void newChat(String selectedContact) {
+        if (this.page != 1) {
+            showNewChatPicker(); // новый чат — из друзей, подписок, телефона и глобального поиска
+            return;
+        }
         boolean contact = this.page == 1;
         final Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(1);
@@ -7604,6 +7611,326 @@ public final class MainActivity extends Activity {
         open.setOnClickListener(view -> MainActivity.this.openTypedChat(input, dialog, view));
         panel.requestFocus();
         showSheet(dialog, panel);
+    }
+
+    // ---- «Новый чат»: люди подтягиваются сами — друзья, подписки, подписчики, контакты телефона и поиск по серверу ----
+    private static final String[] PICKER_TABS = {"Друзья", "Подписки", "Подписчики", "Телефон"};
+    private int pickerTab;
+    private Runnable pickerReload;
+
+    private void showNewChatPicker() {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(1);
+        LinearLayout panel = column();
+        panel.setPadding(dp(16.0f), dp(10.0f), dp(16.0f), dp(16.0f));
+        TextView title = text("Новый чат", 20, ink(), true);
+        title.setPadding(dp(4.0f), 0, 0, dp(10.0f));
+        panel.addView(title);
+        // Поиск: по своим чатам и по всем людям на сервере.
+        LinearLayout box = new LinearLayout(this);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(dp(14.0f), 0, dp(8.0f), 0);
+        box.setBackground(surface(containerHigh(), 22, 0));
+        ImageView lens = new ImageView(this);
+        lens.setImageResource(R.drawable.ic_search);
+        lens.setImageTintList(ColorStateList.valueOf(muted()));
+        box.addView(lens, new LinearLayout.LayoutParams(dp(20.0f), dp(20.0f)));
+        final EditText query = new EditText(this);
+        query.setHint("Имя или chatId — поиск по всем");
+        query.setHintTextColor(muted());
+        query.setTextColor(ink());
+        query.setTextSize(15);
+        query.setSingleLine(true);
+        query.setBackground(null);
+        query.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        query.setPadding(dp(10.0f), 0, 0, 0);
+        box.addView(query, new LinearLayout.LayoutParams(0, -1, 1.0f));
+        panel.addView(box, new LinearLayout.LayoutParams(-1, dp(46.0f)));
+        // Пилюли источников под шапкой.
+        final LinearLayout pills = new LinearLayout(this);
+        pills.setPadding(0, dp(10.0f), 0, dp(6.0f));
+        android.widget.HorizontalScrollView pillScroll = new android.widget.HorizontalScrollView(this);
+        pillScroll.setHorizontalScrollBarEnabled(false);
+        pillScroll.addView(pills);
+        panel.addView(pillScroll, new LinearLayout.LayoutParams(-1, -2));
+        final LinearLayout list = column();
+        ScrollView scroller = new ScrollView(this);
+        scroller.addView(list);
+        panel.addView(scroller, new LinearLayout.LayoutParams(-1, Math.round(getResources().getDisplayMetrics().heightPixels * 0.5f)));
+        final int[] generation = {0};
+        final Runnable reload = () -> {
+            final int gen = ++generation[0];
+            String q = query.getText().toString().trim();
+            for (int i = 0; i < pills.getChildCount(); i++) {
+                TextView pill = (TextView) pills.getChildAt(i);
+                boolean on = q.isEmpty() && i == this.pickerTab;
+                pill.setTextColor(on ? onAccent() : ink());
+                pill.setBackground(on ? accentPill(18) : surface(secondaryContainer(), 18, 0));
+            }
+            list.removeAllViews();
+            if (!q.isEmpty()) {
+                pickerSearch(dialog, list, q, () -> gen == generation[0]);
+            } else if (this.pickerTab == 3) {
+                pickerPhone(list, query);
+            } else {
+                pickerFriends(dialog, list, this.pickerTab, () -> gen == generation[0]);
+            }
+        };
+        this.pickerReload = reload;
+        for (int i = 0; i < PICKER_TABS.length; i++) {
+            final int tab = i;
+            TextView pill = text(PICKER_TABS[i], 14, ink(), true);
+            pill.setGravity(Gravity.CENTER);
+            pill.setPadding(dp(16.0f), 0, dp(16.0f), 0);
+            pop(pill, 0.94f);
+            pill.setOnClickListener(v -> {
+                this.pickerTab = tab;
+                query.setText("");
+                reload.run();
+            });
+            LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, dp(36.0f));
+            pp.setMarginEnd(dp(8.0f));
+            pills.addView(pill, pp);
+        }
+        final Runnable debounced = reload;
+        query.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence c, int a, int b, int d) {
+            }
+
+            public void onTextChanged(CharSequence c, int a, int b, int d) {
+            }
+
+            public void afterTextChanged(android.text.Editable e) {
+                query.removeCallbacks(debounced);
+                query.postDelayed(debounced, 300L);
+            }
+        });
+        dialog.setOnDismissListener(d -> this.pickerReload = null);
+        reload.run();
+        showSheet(dialog, panel);
+    }
+
+    /** Строка человека: аватар, имя, подпись; тап — открыть чат. */
+    private void pickerPerson(final Dialog dialog, LinearLayout list, final String name, String subtitle) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4.0f), 0, dp(4.0f), 0);
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), null, new ColorDrawable(0xFFFFFFFF)));
+        FrameLayout avatar = chatAvatar(name);
+        row.addView(avatar, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
+        LinearLayout texts = column();
+        texts.setPadding(dp(12.0f), 0, 0, 0);
+        texts.addView(text(name, 15, ink(), true));
+        if (subtitle != null && !subtitle.isEmpty()) {
+            texts.addView(text(subtitle, 12, muted(), false));
+        }
+        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        row.setOnClickListener(v -> openPickedChat(dialog, name));
+        list.addView(row, new LinearLayout.LayoutParams(-1, dp(58.0f)));
+    }
+
+    private void openPickedChat(Dialog dialog, String name) {
+        this.store.createChat(owner(), name);
+        this.store.setArchived(owner(), name, false);
+        this.peer = name;
+        this.page = 0;
+        dialog.dismiss();
+        render();
+    }
+
+    private void pickerNote(LinearLayout list, String message) {
+        TextView note = text(message, 14, muted(), false);
+        note.setPadding(dp(6.0f), dp(14.0f), dp(6.0f), dp(8.0f));
+        list.addView(note);
+    }
+
+    private static String relationLabel(JSONObject person) {
+        String level = person.optString("level");
+        if ("close".equals(level)) {
+            return "близкий друг";
+        }
+        if ("friend".equals(level)) {
+            return "друг";
+        }
+        if (person.optBoolean("following")) {
+            return "вы подписаны";
+        }
+        if (person.optBoolean("followsMe")) {
+            return "подписан на вас";
+        }
+        return "";
+    }
+
+    private void pickerFriends(final Dialog dialog, final LinearLayout list, final int tab, final java.util.function.BooleanSupplier current) {
+        if (!onlineAccount()) {
+            pickerNote(list, "Друзья и подписки появятся, когда вы войдёте на сервер. Пока можно найти человека по chatId в поиске выше или выбрать из «Телефон».");
+            return;
+        }
+        pickerNote(list, "Загрузка…");
+        serverCall("/v1/friends", null, result -> {
+            if (!current.getAsBoolean()) {
+                return;
+            }
+            list.removeAllViews();
+            JSONArray people = result.optJSONArray("people");
+            int shown = 0;
+            for (int i = 0; people != null && i < people.length(); i++) {
+                JSONObject person = people.optJSONObject(i);
+                if (person == null) {
+                    continue;
+                }
+                boolean friend = person.optBoolean("following") && person.optBoolean("followsMe");
+                boolean match = tab == 0 ? friend : tab == 1 ? person.optBoolean("following") : person.optBoolean("followsMe");
+                if (!match) {
+                    continue;
+                }
+                String display = person.optString("displayName");
+                String label = relationLabel(person);
+                pickerPerson(dialog, list, person.optString("name"), display.isEmpty() ? label : display + " · " + label);
+                shown++;
+            }
+            if (shown == 0) {
+                pickerNote(list, tab == 0 ? "Друзей пока нет — друзья это взаимные подписки." : tab == 1 ? "Вы пока ни на кого не подписаны." : "На вас пока никто не подписан.");
+            }
+        }, () -> {
+            if (current.getAsBoolean()) {
+                list.removeAllViews();
+                pickerNote(list, "Нет связи с сервером.");
+            }
+        });
+    }
+
+    private void pickerSearch(final Dialog dialog, final LinearLayout list, final String raw, final java.util.function.BooleanSupplier current) {
+        final String q = latinize(raw);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        // Сначала свои чаты.
+        for (String name : this.store.chats(owner())) {
+            if (!q.isEmpty() && name.contains(q)) {
+                if (seen.isEmpty()) {
+                    pickerNote(list, "Ваши чаты");
+                }
+                seen.add(name);
+                pickerPerson(dialog, list, name, "есть переписка");
+            }
+        }
+        // Точный chatId — можно открыть сразу.
+        if (q.matches("[a-z0-9_]{3,32}") && !q.equals(user()) && !seen.contains(q)) {
+            pickerPerson(dialog, list, q, "Открыть чат с @" + q);
+            seen.add(q);
+        }
+        if (!onlineAccount()) {
+            if (seen.isEmpty()) {
+                pickerNote(list, "Ничего не нашлось. chatId — латиница, цифры и _, от 3 символов.");
+            }
+            return;
+        }
+        final TextView loading = text("Ищем на сервере…", 13, muted(), false);
+        loading.setPadding(dp(6.0f), dp(12.0f), 0, dp(4.0f));
+        list.addView(loading);
+        serverCall("/v1/people?q=" + Uri.encode(q.isEmpty() ? raw : q), null, result -> {
+            if (!current.getAsBoolean()) {
+                return;
+            }
+            list.removeView(loading);
+            JSONArray people = result.optJSONArray("people");
+            boolean header = false;
+            for (int i = 0; people != null && i < people.length(); i++) {
+                JSONObject person = people.optJSONObject(i);
+                if (person == null || seen.contains(person.optString("name"))) {
+                    continue;
+                }
+                if (!header) {
+                    pickerNote(list, "Глобальный поиск");
+                    header = true;
+                }
+                String display = person.optString("displayName");
+                String label = relationLabel(person);
+                pickerPerson(dialog, list, person.optString("name"), display.isEmpty() ? label : label.isEmpty() ? display : display + " · " + label);
+            }
+            if (!header && seen.isEmpty()) {
+                pickerNote(list, "Никого не нашли по «" + raw + "».");
+            }
+        }, () -> {
+            if (current.getAsBoolean()) {
+                list.removeView(loading);
+            }
+        });
+    }
+
+    /** Контакты телефона (разрешение READ_CONTACTS). Тап по контакту — ищем его в chatPuls по имени; номера на сервер не уходят. */
+    private void pickerPhone(final LinearLayout list, final EditText query) {
+        if (checkSelfPermission("android.permission.READ_CONTACTS") != 0) {
+            pickerNote(list, "Покажем людей из вашей телефонной книги. Номера никуда не отправляются — по нажатию ищем человека в chatPuls по имени.");
+            Button allow = button("Разрешить доступ к контактам", true);
+            allow.setOnClickListener(v -> requestPermissions(new String[]{"android.permission.READ_CONTACTS"}, 77));
+            list.addView(allow, new LinearLayout.LayoutParams(-1, -2));
+            return;
+        }
+        android.database.Cursor c = null;
+        int shown = 0;
+        try {
+            c = getContentResolver().query(android.provider.ContactsContract.Contacts.CONTENT_URI,
+                    new String[]{android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY}, null, null,
+                    android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY + " COLLATE NOCASE ASC");
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            while (c != null && c.moveToNext() && shown < 400) {
+                final String name = c.getString(0);
+                if (name == null || name.trim().isEmpty() || !seen.add(name)) {
+                    continue;
+                }
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(4.0f), 0, dp(4.0f), 0);
+                row.setBackground(new RippleDrawable(ColorStateList.valueOf(this.dark ? 0x22FFFFFF : 0x1A000000), null, new ColorDrawable(0xFFFFFFFF)));
+                FrameLayout avatar = outlinedAvatar();
+                showProfilePhoto(avatar, "phone:" + name, initialOf(name.trim()), 17, ink());
+                row.addView(avatar, new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f)));
+                LinearLayout texts = column();
+                texts.setPadding(dp(12.0f), 0, 0, 0);
+                texts.addView(text(name, 15, ink(), true));
+                texts.addView(text("Найти в chatPuls", 12, muted(), false));
+                row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
+                TextView invite = text("Пригласить", 13, accent(), true);
+                invite.setPadding(dp(10.0f), dp(8.0f), dp(6.0f), dp(8.0f));
+                invite.setOnClickListener(v -> inviteToChatPuls(name));
+                row.addView(invite);
+                row.setOnClickListener(v -> query.setText(name)); // поиск по имени: свои чаты + сервер
+                list.addView(row, new LinearLayout.LayoutParams(-1, dp(58.0f)));
+                shown++;
+            }
+        } catch (RuntimeException e) {
+            pickerNote(list, "Не удалось прочитать контакты.");
+        } finally {
+            if (c != null) {
+                c.close();
+            }
+        }
+        if (shown == 0) {
+            pickerNote(list, "В телефонной книге пусто.");
+        }
+    }
+
+    private void inviteToChatPuls(String name) {
+        Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "Привет" + (name == null ? "" : ", " + name) + "! Я в chatPuls — мессенджере со сквозным шифрованием. Мой chatId: @" + user()
+                        + ". Скачать: https://github.com/dozyFJ/chatPuls-/releases/latest");
+        try {
+            startActivity(Intent.createChooser(share, "Пригласить в chatPuls"));
+        } catch (ActivityNotFoundException ignored) {
+        }
+    }
+
+    /** Кириллица → латиница для поиска chatId по имени из контактов. */
+    private static String latinize(String value) {
+        String[] map = {"а", "a", "б", "b", "в", "v", "г", "g", "д", "d", "е", "e", "ё", "e", "ж", "zh", "з", "z", "и", "i", "й", "y", "к", "k",
+                "л", "l", "м", "m", "н", "n", "о", "o", "п", "p", "р", "r", "с", "s", "т", "t", "у", "u", "ф", "f", "х", "h", "ц", "ts", "ч", "ch",
+                "ш", "sh", "щ", "sch", "ъ", "", "ы", "y", "ь", "", "э", "e", "ю", "yu", "я", "ya", "і", "i", "ї", "yi", "є", "ye", "ґ", "g"};
+        String v = value.trim().toLowerCase(Locale.ROOT);
+        for (int i = 0; i < map.length; i += 2) {
+            v = v.replace(map[i], map[i + 1]);
+        }
+        v = v.replaceAll("[\\s.\\-]+", "_").replaceAll("[^a-z0-9_]", "");
+        return v.length() > 32 ? v.substring(0, 32) : v;
     }
 
     /** Меню действий нижним листом вместо системного списка AlertDialog. */
@@ -8429,6 +8756,12 @@ public final class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == 77) {
+            if (this.pickerReload != null) {
+                this.pickerReload.run();
+            }
+            return;
+        }
         boolean z = false;
         if (request == 46) {
             PulseCalls pulseCalls = this.calls;

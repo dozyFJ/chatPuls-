@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Тема «Как в AOS»: читаем текущую тему лаунчера AOS (Android 11+ требует объявить провайдер). -->
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <queries>
         <provider android:authorities="org.anthezis.ahome.theme"/>
     </queries>
