@@ -6220,7 +6220,6 @@ public final class MainActivity extends Activity {
         // Данных о сообществах пока нет (нет API) — список пуст. Когда появится, во «Всех»
         // выводим разделы communitySection(...) по каждой категории, в категории — только её.
         // Вёрстка как в «Чатах»: плашка поиска, под ней вкладки категорий, ниже список.
-        addChatSearchPill();
         addCommunityTabs();
         // Кружки моих сообществ + «Создать», ниже разделы как в звонках.
         final String where = this.communityCategory < 0 ? "" : " в категории «" + COMMUNITY_CATEGORIES[this.communityCategory] + "»";
@@ -7037,28 +7036,6 @@ public final class MainActivity extends Activity {
     }
 
 
-    // Плашка поиска над чатами, как в Telegram: нажатие открывает поиск по всему приложению.
-    private void addChatSearchPill() {
-        LinearLayout pill = new LinearLayout(this);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(14.0f), 0, dp(14.0f), 0);
-        pill.setBackground(surface(containerHigh(), 22, 0));
-        pill.setContentDescription("Поиск");
-        pill.setFocusable(true);
-        pill.setOnClickListener(v -> openSearch());
-        pop(pill, 0.97f);
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(R.drawable.ic_search);
-        icon.setImageTintList(ColorStateList.valueOf(muted()));
-        icon.setImportantForAccessibility(2);
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(20.0f), dp(20.0f));
-        iconParams.setMarginEnd(dp(10.0f));
-        pill.addView(icon, iconParams);
-        pill.addView(text("Поиск", 15, muted(), false));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(44.0f));
-        params.bottomMargin = dp(10.0f);
-        this.content.addView(pill, params);
-    }
 
     // ---- Тестовые переписки (только на телефоне, на сервер не уходят) ----
     private static final String[][][] DEMO_CHATS = {
@@ -7144,7 +7121,6 @@ public final class MainActivity extends Activity {
     private void showChats() {
         seedDemoChats(false);
         if (this.page == 0) {
-            addChatSearchPill();
             addArchiveRow();
         }
         this.list = column();
@@ -10461,8 +10437,8 @@ public final class MainActivity extends Activity {
         }
         this.status.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.notificationsButton.setVisibility(View.GONE); // уведомления — в бургере
-        // Поиск: в «Чатах» и «Сообществах» — плашкой, в «Профиле» — лупой в шапке (там сверху истории).
-        this.searchButton.setVisibility(mainHeader && this.page == 6 && this.peer == null && !this.searchMode ? View.VISIBLE : View.GONE);
+        // Поиск во всех разделах — лупой в шапке перед «⋯» (плашки поиска на страницах нет, 0.18.10).
+        this.searchButton.setVisibility(mainHeader && this.peer == null && !this.searchMode && (this.page == 0 || this.page == 4 || this.page == 6 || this.page == 7) ? View.VISIBLE : View.GONE);
         this.headerAvatar.setVisibility(View.GONE); // кружка профиля в шапке нет: профиль — в доке (0.18.2)
         this.pageMenuButton.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
         if (mainHeader) {
