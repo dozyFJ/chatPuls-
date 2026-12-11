@@ -654,20 +654,68 @@ public final class MainActivity extends Activity {
     // ---- Темы: палитры Material 3 (светлая и тёмная у каждой). «Океан» — основная, как раньше. ----
     // Порядок цветов: accent, onAccent, accentPill, primaryContainer, onPrimaryContainer, secondaryContainer,
     // surface, containerLow, container, containerHigh, outline, ink, muted.
+    private static final int GROUP_MAIN = 0;
+    private static final int GROUP_COLORS = 1;
+    private static final int GROUP_AOS = 2;
+    private static final int GROUP_FLAT = 3;
+    private static final String[] GROUP_NAMES = {"Основная", "Палитры", "AOS", "Плоские цвета"};
+
     private static final class Palette {
         final String key;
         final String name;
         final boolean main;
+        final int group;
         final int[] light;
         final int[] dark;
+        /** Цвета сцены для градиентного фона чата (день и ночь, по 4); null — фон обычный. */
+        int[] sceneDay;
+        int[] sceneNight;
 
         Palette(String key, String name, boolean main, int[] light, int[] dark) {
+            this(key, name, main ? GROUP_MAIN : GROUP_COLORS, light, dark);
+        }
+
+        Palette(String key, String name, int group, int[] light, int[] dark) {
             this.key = key;
             this.name = name;
-            this.main = main;
+            this.group = group;
+            this.main = group == GROUP_MAIN;
             this.light = light;
             this.dark = dark;
         }
+
+        /** Палитра из одного цвета (как стили AOS): все 13 тонов выводятся из акцента. */
+        static Palette seed(String key, String name, int group, int accentLight, int accentDark, int[] day, int[] night) {
+            Palette p = new Palette(key, name, group, seedLight(accentLight), seedDark(accentDark));
+            p.sceneDay = day;
+            p.sceneNight = night;
+            return p;
+        }
+
+        static int mix(int a, int b, float t) {
+            int ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+            int br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+            return 0xFF000000 | (Math.round(ar + (br - ar) * t) << 16) | (Math.round(ag + (bg - ag) * t) << 8) | Math.round(ab + (bb - ab) * t);
+        }
+
+        static int[] seedLight(int a) {
+            int w = 0xFFFFFFFF;
+            int k = 0xFF000000;
+            return new int[]{a, mix(a, k, 0.72f), mix(a, w, 0.68f), mix(a, w, 0.78f), mix(a, k, 0.72f), mix(mix(a, 0xFF9E9E9E, 0.5f), w, 0.78f),
+                    mix(a, w, 0.97f), mix(a, w, 0.95f), mix(a, w, 0.925f), mix(a, w, 0.895f), mix(0xFFC6C6C6, a, 0.14f), mix(0xFF1A1A1A, a, 0.08f), mix(0xFF474747, a, 0.12f)};
+        }
+
+        static int[] seedDark(int a) {
+            int w = 0xFFFFFFFF;
+            int k = 0xFF000000;
+            int bright = mix(a, w, 0.25f);
+            return new int[]{bright, mix(a, k, 0.72f), mix(a, w, 0.42f), mix(a, k, 0.52f), mix(a, w, 0.80f), mix(mix(a, 0xFF808080, 0.5f), k, 0.60f),
+                    mix(0xFF111111, a, 0.05f), mix(0xFF181818, a, 0.06f), mix(0xFF1D1D1D, a, 0.07f), mix(0xFF272727, a, 0.08f), mix(0xFF454545, a, 0.10f), mix(0xFFE6E6E6, a, 0.06f), mix(0xFFC4C4C4, a, 0.08f)};
+        }
+    }
+
+    private static int[] sc(int a, int b, int c, int d) {
+        return new int[]{a, b, c, d};
     }
 
     private static final Palette[] PALETTES = {
@@ -684,8 +732,8 @@ public final class MainActivity extends Activity {
                     new int[]{0xFFB3261E, 0xFF410E0B, 0xFFFFD0CA, 0xFFFFDAD6, 0xFF410002, 0xFFF7DCD8, 0xFFFFF8F7, 0xFFFCF0EE, 0xFFF6EAE8, 0xFFF0E4E2, 0xFFD8C2BE, 0xFF231918, 0xFF534341},
                     new int[]{0xFFFFB4AB, 0xFF690005, 0xFFFFBDB4, 0xFF93000A, 0xFFFFDAD6, 0xFF5D3F3B, 0xFF1A1110, 0xFF231918, 0xFF271D1C, 0xFF322826, 0xFF534341, 0xFFF1DEDC, 0xFFD8C2BE}),
             new Palette("orange", "Апельсин", false,
-                    new int[]{0xFFA23F00, 0xFF351000, 0xFFFFCFB5, 0xFFFFDBCC, 0xFF351000, 0xFFFFE1D2, 0xFFFFF8F6, 0xFFFCF1ED, 0xFFF6EBE7, 0xFFF0E5E1, 0xFFD8C2B9, 0xFF221A16, 0xFF53443D},
-                    new int[]{0xFFFFB693, 0xFF581E00, 0xFFFFBE9D, 0xFF7C2E00, 0xFFFFDBCC, 0xFF5C4033, 0xFF1A120E, 0xFF221A16, 0xFF271E1A, 0xFF322824, 0xFF53443D, 0xFFF0DFD8, 0xFFD8C2B9}),
+                    new int[]{0xFFF57C00, 0xFF3A1A00, 0xFFFFD3A8, 0xFFFFDCC0, 0xFF3A1A00, 0xFFFFE4CC, 0xFFFFF8F6, 0xFFFCF1ED, 0xFFF6EBE7, 0xFFF0E5E1, 0xFFD8C2B9, 0xFF221A16, 0xFF53443D},
+                    new int[]{0xFFFFA64D, 0xFF4A2400, 0xFFFFB870, 0xFF7A3D00, 0xFFFFDCC0, 0xFF5C4430, 0xFF1A120E, 0xFF221A16, 0xFF271E1A, 0xFF322824, 0xFF53443D, 0xFFF0DFD8, 0xFFD8C2B9}),
             new Palette("lavender", "Лаванда", false,
                     new int[]{0xFF6750A4, 0xFF2A1B57, 0xFFDCD0FB, 0xFFE9DDFF, 0xFF22005D, 0xFFE8DEF8, 0xFFFDF7FF, 0xFFF7F2FA, 0xFFF1ECF4, 0xFFEBE6EE, 0xFFCAC4D0, 0xFF1D1B20, 0xFF49454F},
                     new int[]{0xFFCFBCFF, 0xFF381E72, 0xFFD5C6FF, 0xFF4F378A, 0xFFE9DDFF, 0xFF4A4458, 0xFF141218, 0xFF1D1B20, 0xFF211F26, 0xFF2B2930, 0xFF49454F, 0xFFE6E0E9, 0xFFCAC4D0}),
@@ -695,10 +743,102 @@ public final class MainActivity extends Activity {
             new Palette("amber", "Янтарь", false,
                     new int[]{0xFF8B5000, 0xFF2D1600, 0xFFFFD9AE, 0xFFFFDCBE, 0xFF2C1600, 0xFFF4DFCB, 0xFFFFF8F4, 0xFFFAF2EC, 0xFFF4ECE6, 0xFFEEE6E0, 0xFFD5C3B5, 0xFF201B16, 0xFF51453A},
                     new int[]{0xFFFFB870, 0xFF4A2800, 0xFFFFC48A, 0xFF693C00, 0xFFFFDCBE, 0xFF56442F, 0xFF18120D, 0xFF201B16, 0xFF241F1A, 0xFF2F2924, 0xFF51453A, 0xFFECE0D8, 0xFFD5C3B5}),
+            // ---- Стили из AOS-лаунчера: акцент день/ночь + цвета сцены (верх, низ, свечение, акцент) для фона чата. ----
+            Palette.seed("aos_aurora", "Aurora", GROUP_AOS, 0xFF6D4AE0, 0xFF8B7CF6, sc(0xFFE9E4FF, 0xFFD6CCFF, 0xFFB8F0E0, 0xFF8B7CF6), sc(0xFF0B0A2A, 0xFF1A1250, 0xFF1F7A6A, 0xFF6D4AE0)),
+            Palette.seed("aos_twilight", "Twilight", GROUP_AOS, 0xFF8A4FD8, 0xFFB58CFF, sc(0xFFE6D8FF, 0xFFFFD9F0, 0xFFE0B0FF, 0xFFB58CFF), sc(0xFF120A2E, 0xFF6A3A8A, 0xFF4A2C72, 0xFF8A4FD8)),
+            Palette.seed("aos_synth", "Synthwave", GROUP_AOS, 0xFFE0298F, 0xFFFF4FB0, sc(0xFFFFE9D6, 0xFFFFC9C9, 0xFFE3B5FF, 0xFFFF4FB0), sc(0xFF1A0840, 0xFF12002E, 0xFF8A2C8F, 0xFFE0298F)),
+            Palette.seed("aos_neon", "Neon City", GROUP_AOS, 0xFFD63AF0, 0xFFFF6AF5, sc(0xFFF6E6FF, 0xFFE1C8FF, 0xFFC8A6FF, 0xFFFF6AF5), sc(0xFF12082B, 0xFF0A0620, 0xFF7A2C9E, 0xFFD63AF0)),
+            Palette.seed("aos_matrix", "Matrix", GROUP_AOS, 0xFF12A24A, 0xFF2BFF7A, sc(0xFFEAF8EC, 0xFFCDEBD0, 0xFFA8D8AE, 0xFF2BFF7A), sc(0xFF02130A, 0xFF000A04, 0xFF0E6A32, 0xFF12A24A)),
+            Palette.seed("aos_winter", "Winter", GROUP_AOS, 0xFF3B82C4, 0xFF7CC0F2, sc(0xFFEAF4FF, 0xFFCFE5FA, 0xFFA9CCEE, 0xFF7CC0F2), sc(0xFF0B1A2C, 0xFF07121F, 0xFF2C5F8A, 0xFF3B82C4)),
+            Palette.seed("aos_glacier", "Glacier", GROUP_AOS, 0xFF1AA6C8, 0xFF4FD8F5, sc(0xFFE3FBFF, 0xFFB5EEF8, 0xFF9AF0FF, 0xFF4FD8F5), sc(0xFF04141F, 0xFF14506A, 0xFF1E6A86, 0xFF1AA6C8)),
+            Palette.seed("aos_dawn", "Dawn", GROUP_AOS, 0xFFE0688A, 0xFFFF9AB5, sc(0xFFBFE3FF, 0xFFFFD3B0, 0xFFFFE9A8, 0xFFFF9AB5), sc(0xFF1B1440, 0xFFE0728A, 0xFFFFA56B, 0xFFE0688A)),
+            Palette.seed("aos_sunrise", "Sunrise", GROUP_AOS, 0xFFD6336C, 0xFFFF6FA0, sc(0xFFFFE9E0, 0xFFFFD3B8, 0xFFF7A0B8, 0xFFFF6FA0), sc(0xFF1B0F2E, 0xFF150B2B, 0xFF7A2B6B, 0xFFD6336C)),
+            Palette.seed("aos_desert", "Desert", GROUP_AOS, 0xFFD9822B, 0xFFFFA84D, sc(0xFFFFF1C9, 0xFFFAD08F, 0xFFF6B26B, 0xFFFFA84D), sc(0xFF0C0A24, 0xFF2A1038, 0xFF6A2E4F, 0xFFD9822B)),
+            Palette.seed("aos_ember", "Ember", GROUP_AOS, 0xFFE0592A, 0xFFFF8A5C, sc(0xFFFFE9DD, 0xFFFFD1BA, 0xFFFFB08A, 0xFFFF8A5C), sc(0xFF2A1410, 0xFF1A0C0A, 0xFF8A3B1F, 0xFFE0592A)),
+            Palette.seed("aos_volcano", "Volcano", GROUP_AOS, 0xFFE0592A, 0xFFFF8A5C, sc(0xFFFFD9B8, 0xFFFF9A5C, 0xFFFF8A3D, 0xFFE0592A), sc(0xFF220808, 0xFF7A2410, 0xFF4A1810, 0xFFFF8A5C)),
+            Palette.seed("aos_forest", "Forest", GROUP_AOS, 0xFF1E9E6A, 0xFF3DDC97, sc(0xFFE3F6EC, 0xFFC5EBD6, 0xFF8FDDB5, 0xFF3DDC97), sc(0xFF0C1F18, 0xFF07120E, 0xFF1B7A55, 0xFF1E9E6A)),
+            Palette.seed("aos_galaxy", "Galaxy", GROUP_AOS, 0xFF6D5BFF, 0xFF9A8CFF, sc(0xFFEDEBFF, 0xFFD3CEFF, 0xFFB0A8F5, 0xFF9A8CFF), sc(0xFF0B0A1F, 0xFF05050F, 0xFF41358F, 0xFF6D5BFF)),
+            Palette.seed("aos_hornet", "Black & Yellow", GROUP_AOS, 0xFFC99700, 0xFFFFC400, sc(0xFFFFF7CC, 0xFFFFE680, 0xFFFFD83D, 0xFFFFC400), sc(0xFF0B0B0B, 0xFF050505, 0xFF6B5200, 0xFFE0A800)),
+            Palette.seed("aos_graphite", "Graphite", GROUP_AOS, 0xFF4B5563, 0xFF9CA3AF, sc(0xFFEEF0F2, 0xFFD5D9DD, 0xFFB8BEC6, 0xFF9CA3AF), sc(0xFF121417, 0xFF0B0D0F, 0xFF3A4048, 0xFF4B5563)),
+            // ---- Плоские цвета ----
+            Palette.seed("flat_orange", "Оранжевый", GROUP_FLAT, 0xFFFB8C00, 0xFFFFA733, null, null),
+            Palette.seed("flat_red", "Красный", GROUP_FLAT, 0xFFE53935, 0xFFFF5C58, null, null),
+            Palette.seed("flat_yellow", "Жёлтый", GROUP_FLAT, 0xFFC79A00, 0xFFFFD21F, null, null),
+            Palette.seed("flat_green", "Зелёный", GROUP_FLAT, 0xFF2E9E48, 0xFF4FD66E, null, null),
+            Palette.seed("flat_blue", "Синий", GROUP_FLAT, 0xFF1E6FE0, 0xFF4D93FF, null, null),
+            Palette.seed("flat_pink", "Розовый", GROUP_FLAT, 0xFFE0306E, 0xFFFF5C94, null, null),
+            Palette.seed("flat_black", "Чёрный", GROUP_FLAT, 0xFF4B5563, 0xFF9CA3AF, null, null),
     };
+
+    // ---- «Как в AOS»: тема берётся из лаунчера AOS (content://org.anthezis.ahome.theme/current). ----
+    private static final String AOS_LIVE = "aos_live";
+    private static final android.net.Uri AOS_THEME = android.net.Uri.parse("content://org.anthezis.ahome.theme/current");
+    private Palette aosLive;
+    private boolean aosLiveRead;
+
+    /** Палитра из текущей темы AOS: акцент лаунчера + 4 цвета его сцены. null — AOS не установлен. */
+    private Palette aosLivePalette() {
+        if (this.aosLiveRead) {
+            return this.aosLive;
+        }
+        this.aosLiveRead = true;
+        android.database.Cursor c = null;
+        try {
+            c = getContentResolver().query(AOS_THEME, null, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                int accent = c.getInt(c.getColumnIndexOrThrow("accent"));
+                int[] scene = new int[4];
+                for (int i = 0; i < 4; i++) {
+                    scene[i] = c.getInt(c.getColumnIndexOrThrow("scene" + (i + 1)));
+                }
+                boolean anyScene = false;
+                for (int color : scene) {
+                    anyScene |= color != 0;
+                }
+                accent |= 0xFF000000;
+                int[] colors = anyScene ? scene : null;
+                if (colors != null) {
+                    for (int i = 0; i < 4; i++) {
+                        colors[i] |= 0xFF000000;
+                    }
+                }
+                this.aosLive = Palette.seed(AOS_LIVE, "Как в AOS", GROUP_AOS, accent, accent, colors, colors);
+            }
+        } catch (Exception ignored) {
+            this.aosLive = null;
+        } finally {
+            if (c != null) {
+                c.close();
+            }
+        }
+        return this.aosLive;
+    }
+
+    /** Мягкий градиент из цветов сцены под переписку; null — у темы нет сцены. */
+    private Drawable chatSceneBackground() {
+        Palette p = palette();
+        int[] scene = this.dark ? p.sceneNight : p.sceneDay;
+        if (scene == null) {
+            return null;
+        }
+        int base = tone(6);
+        float keep = this.dark ? 0.62f : 0.55f; // сцена притушена к фону, чтобы пузыри и текст читались
+        int[] colors = new int[4];
+        for (int i = 0; i < 4; i++) {
+            colors[i] = Palette.mix(scene[i], base, keep);
+        }
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
+        return g;
+    }
 
     private Palette palette() {
         String key = this.preferences == null ? "ocean" : this.preferences.getString("palette", "ocean");
+        if (AOS_LIVE.equals(key)) {
+            Palette live = aosLivePalette();
+            if (live != null) {
+                return live;
+            }
+        }
         for (Palette p : PALETTES) {
             if (p.key.equals(key)) {
                 return p;
@@ -1507,12 +1647,14 @@ public final class MainActivity extends Activity {
             key = "settings";
             icons = new int[]{R.drawable.ic_settings, R.drawable.ic_server, R.drawable.ic_archive};
         }
-        key = key + (this.dark ? "|d" : "|l");
+        Drawable scene = this.peer != null ? chatSceneBackground() : null;
+        key = key + (this.dark ? "|d" : "|l") + (scene != null ? "|scene" : "");
         if (key.equals(this.patternKey) || this.body == null) {
             return;
         }
         this.patternKey = key;
-        this.body.setBackground(new IconPattern(this, icons, ink(), this.dark ? 16 : 14));
+        IconPattern pattern = new IconPattern(this, icons, ink(), this.dark ? 16 : 14);
+        this.body.setBackground(scene == null ? pattern : new android.graphics.drawable.LayerDrawable(new Drawable[]{scene, pattern}));
     }
 
     private void render() {
@@ -9059,6 +9201,7 @@ public final class MainActivity extends Activity {
     }
 
     /** Менеджер тем: режим (светлая/тёмная) и палитра — «Основная» и «Другие палитры». */
+    /** Менеджер тем: режим (светлая/тёмная) и палитры по группам: Основная · Палитры · AOS · Плоские цвета. */
     private void showThemeManager() {
         final Dialog sheet = new Dialog(this);
         sheet.requestWindowFeature(1);
@@ -9090,15 +9233,21 @@ public final class MainActivity extends Activity {
             modes.addView(mode, modeParams);
         }
         panel.addView(modes);
-        for (int section = 0; section < 2; section++) {
-            TextView header = text(section == 0 ? "Основная" : "Другие палитры", 13, muted(), true);
+        java.util.ArrayList<Palette> all = new java.util.ArrayList<>(java.util.Arrays.asList(PALETTES));
+        Palette live = aosLivePalette();
+        if (live != null) {
+            all.add(0, live); // «Как в AOS» — первой в группе AOS, только если лаунчер установлен
+        }
+        LinearLayout rows = column(); // тем много — список прокручивается
+        for (int section = 0; section < GROUP_NAMES.length; section++) {
+            TextView header = text(GROUP_NAMES[section], 13, muted(), true);
             header.setPadding(dp(2.0f), dp(14.0f), 0, dp(6.0f));
-            panel.addView(header);
-            for (final Palette p : PALETTES) {
-                if (p.main != (section == 0)) {
+            rows.addView(header);
+            for (final Palette p : all) {
+                if (p.group != section) {
                     continue;
                 }
-                boolean on = p == palette();
+                boolean on = p.key.equals(palette().key);
                 LinearLayout row = new LinearLayout(this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(14.0f), dp(10.0f), dp(14.0f), dp(10.0f));
@@ -9125,7 +9274,7 @@ public final class MainActivity extends Activity {
                 }
                 pop(row, 0.97f);
                 row.setOnClickListener(v -> {
-                    if (p != palette()) {
+                    if (!p.key.equals(palette().key)) {
                         sheet.dismiss();
                         this.preferences.edit().putString("palette", p.key).apply();
                         recreate();
@@ -9133,9 +9282,13 @@ public final class MainActivity extends Activity {
                 });
                 LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
                 rowParams.bottomMargin = dp(8.0f);
-                panel.addView(row, rowParams);
+                rows.addView(row, rowParams);
             }
         }
+        ScrollView list = new ScrollView(this);
+        list.setVerticalScrollBarEnabled(false);
+        list.addView(rows);
+        panel.addView(list, new LinearLayout.LayoutParams(-1, Math.round(getResources().getDisplayMetrics().heightPixels * 0.6f)));
         showSheet(sheet, panel);
     }
 
