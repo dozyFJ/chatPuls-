@@ -372,6 +372,13 @@ public final class MainActivity extends Activity {
                 peerAvatar = MainActivity.this.peerAvatar((String) obj);
                 return peerAvatar;
         });
+        // Полоска свёрнутого звонка — сразу под шапкой, сдвигает содержимое вниз (как в Telegram).
+        this.calls.setBarHost(bar -> {
+            if (this.headerBar != null && this.headerBar.getParent() instanceof LinearLayout) {
+                LinearLayout shell = (LinearLayout) this.headerBar.getParent();
+                shell.addView(bar, shell.indexOfChild(this.headerBar) + 1, new LinearLayout.LayoutParams(-1, dp(40.0f)));
+            }
+        });
         // Кнопка «Чат» на экране звонка: экран сворачивается, открывается переписка, звонок продолжается.
         this.calls.setOpenChat(name -> {
             this.page = 0;

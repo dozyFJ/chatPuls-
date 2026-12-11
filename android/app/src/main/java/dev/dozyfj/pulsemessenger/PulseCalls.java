@@ -21,6 +21,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.TextView;
+import android.view.View;
+import android.widget.ImageView;
 import android.widget.Toast;
 import dev.dozyfj.pulsemessenger.CallHistory;
 import dev.dozyfj.pulsemessenger.PulseApi;
@@ -73,7 +75,9 @@ final class PulseCalls {
         boolean speaker;
         Button bluetoothButton;
         boolean bluetooth;
-        TextView returnBar;
+        View returnBar;
+        TextView returnText;
+        ImageView returnMic;
         final String offer;
         final String peer;
         boolean published;
@@ -349,6 +353,13 @@ final class PulseCalls {
     private java.util.function.Consumer<String> openChat;
 
     /** Что сделать по кнопке «Чат» на экране звонка (MainActivity открывает переписку). */
+    private java.util.function.Consumer<View> barHost;
+
+    /** Куда вставить полоску идущего звонка (под шапкой приложения, как в Telegram). */
+    void setBarHost(java.util.function.Consumer<View> barHost) {
+        this.barHost = barHost;
+    }
+
     void setOpenChat(java.util.function.Consumer<String> openChat) {
         this.openChat = openChat;
     }
@@ -428,28 +439,60 @@ final class PulseCalls {
             return;
         }
         if (session.returnBar == null) {
-            TextView bar = new TextView(this.activity);
+            // Полоска как в Telegram: на всю ширину под шапкой, слева микрофон, по центру имя и время, справа «положить трубку».
             float density = this.activity.getResources().getDisplayMetrics().density;
-            bar.setTextColor(CallScreen.onAccent());
-            bar.setTextSize(14);
-            bar.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            bar.setGravity(android.view.Gravity.CENTER);
-            bar.setPadding(Math.round(18 * density), Math.round(10 * density), Math.round(18 * density), Math.round(10 * density));
-            android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
-            pill.setColor(CallScreen.accent());
-            pill.setCornerRadius(24 * density);
-            bar.setBackground(pill);
-            bar.setElevation(8 * density);
+            int ink = CallScreen.onAccent();
+            android.widget.LinearLayout bar = new android.widget.LinearLayout(this.activity);
+            bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            bar.setBackgroundColor(CallScreen.accent());
+            bar.setPadding(Math.round(4 * density), 0, Math.round(4 * density), 0);
+            ImageView mic = new ImageView(this.activity);
+            mic.setImageResource(session.muted ? R.drawable.ic_mic_off : R.drawable.ic_mic);
+            mic.setImageTintList(android.content.res.ColorStateList.valueOf(ink));
+            mic.setPadding(Math.round(9 * density), Math.round(9 * density), Math.round(9 * density), Math.round(9 * density));
+            mic.setContentDescription("Микрофон");
+            mic.setOnClickListener(v -> {
+                if (this.active == session && session.web != null) {
+                    toggleMute(session);
+                    mic.setImageResource(session.muted ? R.drawable.ic_mic_off : R.drawable.ic_mic);
+                }
+            });
+            bar.addView(mic, new android.widget.LinearLayout.LayoutParams(Math.round(40 * density), Math.round(40 * density)));
+            TextView label = new TextView(this.activity);
+            label.setTextColor(ink);
+            label.setTextSize(14);
+            label.setSingleLine(true);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            label.setGravity(android.view.Gravity.CENTER);
+            bar.addView(label, new android.widget.LinearLayout.LayoutParams(0, -2, 1.0f));
+            ImageView hangup = new ImageView(this.activity);
+            hangup.setImageResource(R.drawable.ic_call_decline);
+            hangup.setImageTintList(android.content.res.ColorStateList.valueOf(ink));
+            hangup.setPadding(Math.round(9 * density), Math.round(9 * density), Math.round(9 * density), Math.round(9 * density));
+            hangup.setContentDescription("Завершить звонок");
+            hangup.setOnClickListener(v -> finish(session, true));
+            bar.addView(hangup, new android.widget.LinearLayout.LayoutParams(Math.round(40 * density), Math.round(40 * density)));
+            bar.setContentDescription("Вернуться к звонку");
             bar.setOnClickListener(v -> {
                 if (this.active == session && session.dialog != null) {
                     removeReturnBar(session);
                     session.dialog.reopen();
                 }
             });
-            android.widget.FrameLayout.LayoutParams params = new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
-            params.topMargin = Math.round(52 * density);
             session.returnBar = bar;
-            root.addView(bar, params);
+            session.returnText = label;
+            session.returnMic = mic;
+            if (this.barHost != null) {
+                this.barHost.accept(bar);
+            } else {
+                android.widget.FrameLayout.LayoutParams params = new android.widget.FrameLayout.LayoutParams(-1, Math.round(40 * density), android.view.Gravity.TOP);
+                params.topMargin = Math.round(52 * density);
+                root.addView(bar, params);
+            }
+            // Выезжает сверху.
+            bar.setTranslationY(-40 * density);
+            bar.setAlpha(0f);
+            bar.animate().translationY(0f).alpha(1f).setDuration(200L).start();
         }
         updateReturnBar(session);
     }
@@ -463,7 +506,13 @@ final class PulseCalls {
             long seconds = (SystemClock.elapsedRealtime() - session.connectedAt) / 1000;
             time = String.format(Locale.getDefault(), " · %02d:%02d", seconds / 60, seconds % 60);
         }
-        session.returnBar.setText("Звонок @" + session.peer + time + " — вернуться");
+        String text = session.peer + (time.isEmpty() ? " · соединение…" : time);
+        android.text.SpannableString line = new android.text.SpannableString(text);
+        line.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, session.peer.length(), 0);
+        session.returnText.setText(line);
+        if (session.returnMic != null) {
+            session.returnMic.setImageResource(session.muted ? R.drawable.ic_mic_off : R.drawable.ic_mic);
+        }
         this.main.postDelayed(() -> updateReturnBar(session), 1000L);
     }
 
@@ -472,6 +521,8 @@ final class PulseCalls {
             ((android.view.ViewGroup) session.returnBar.getParent()).removeView(session.returnBar);
         }
         session.returnBar = null;
+        session.returnText = null;
+        session.returnMic = null;
     }
 
     static void toggleMute(Session session) {
