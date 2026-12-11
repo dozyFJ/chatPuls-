@@ -3172,9 +3172,6 @@ public final class MainActivity extends Activity {
     }
 
     private void showFeedPage() {
-        if (this.feedSection == PROFILE_RECS && this.openFolder == null && this.feedFilter != FEED_RECS && this.feedFilter != FEED_LIKES) {
-            showStories(this.content); // в «Ленте» истории — самым верхом, над поиском
-        }
         if (this.feedSection != PROFILE_ALBUM && this.openFolder == null) {
             addProfileTabs(); // поиск — лупой в шапке
 
@@ -3185,6 +3182,9 @@ public final class MainActivity extends Activity {
             // «Лента», как в Instagram: истории, публикации друзей и подписок, публикации сообществ, люди.
             // Под основными пилюлями — вкладки ленты: Все · Подписки · Рекомендации · Лайки.
             addFeedTabs();
+            if (this.feedFilter == FEED_ALL || this.feedFilter == FEED_FOLLOWING) {
+                showStories(this.content); // истории — внутри пилюль «Все» и «Подписки», сразу под ними
+            }
             if (this.feedFilter == FEED_LIKES) {
                 TextView hint = text("Записи, на которые вы поставили реакцию", 13, muted(), false);
                 hint.setPadding(dp(4.0f), dp(4.0f), 0, dp(4.0f));
