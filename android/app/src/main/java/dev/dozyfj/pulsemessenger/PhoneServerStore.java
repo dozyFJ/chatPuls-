@@ -1399,4 +1399,27 @@ final class PhoneServerStore extends SQLiteOpenHelper {
         }
         return null;
     }
+
+    /**
+     * Чистит контент сервера на телефоне: сообщения в очереди, посты, истории, реакции, комментарии, сообщества и их чаты,
+     * жалобы. Аккаунты, входы, ключи E2E, роли, баны, профили и подписки не трогает.
+     */
+    void wipeContent() {
+        SQLiteDatabase db = getWritableDatabase();
+        String[] tables = {"messages", "removed", "reports", "reactions", "comments", "posts", "stories", "community_posts",
+                "community_messages", "community_channel_unlocks", "community_channels", "community_members", "communities"};
+        db.beginTransaction();
+        try {
+            for (String table : tables) {
+                try {
+                    db.delete(table, null, null);
+                } catch (RuntimeException ignored) {
+                    // таблицы нет в старой базе — пропускаем
+                }
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
 }

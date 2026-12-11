@@ -7240,6 +7240,37 @@ public final class MainActivity extends Activity {
     };
 
     /** Кладёт тестовые переписки в локальную базу. force=false — один раз на аккаунт (при включённом тестовом контенте). */
+    /** Чистка старого контента и свежий тестовый: переписки на телефоне, контент сервера на телефоне (если он здесь). */
+    private void confirmResetToDemo() {
+        final boolean hostHere = PhoneHost.wanted(this);
+        String message = "Удалятся все переписки на этом телефоне" + (hostHere
+                ? ", а на сервере этого телефона — посты, истории, реакции, комментарии, сообщества с каналами и недоставленные сообщения"
+                : "") + ". Аккаунты, пароли, ключи шифрования, профили и подписки останутся. Затем появятся свежие тестовые чаты и лента."
+                + (hostHere ? "" : "\n\nКонтент на чужом сервере (VPS) отсюда не чистится.");
+        showDialog(new SheetBuilder().setTitle("Очистить и залить тестовое?").setMessage(message)
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Очистить", (d, w) -> {
+                    String currentOwner = owner();
+                    this.store.wipe(currentOwner);
+                    if (hostHere) {
+                        PhoneServerStore server = new PhoneServerStore(this);
+                        try {
+                            server.wipeContent();
+                        } finally {
+                            server.close();
+                        }
+                    }
+                    this.demoReactions.clear();
+                    this.demoComments.clear();
+                    this.preferences.edit().putBoolean("demoFeed", true).remove("demoChats|" + currentOwner).apply();
+                    seedDemoChats(true);
+                    this.peer = null;
+                    this.page = 0;
+                    render();
+                    Toast.makeText(this, "Готово: старое удалено, тестовый контент на месте", Toast.LENGTH_LONG).show();
+                }).create());
+    }
+
     private void seedDemoChats(boolean force) {
         final String currentOwner = owner();
         final String currentUser = user();
@@ -7871,7 +7902,7 @@ public final class MainActivity extends Activity {
         FrameLayout top = new FrameLayout(this);
         final ImageView cover = new ImageView(this);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        cover.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{primaryContainer(), surfaceColor()}));
+        cover.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{primaryContainer(), blend(primaryContainer(), surfaceColor(), 0.55f), surfaceColor()}));
         top.addView(cover, new FrameLayout.LayoutParams(-1, dp(150.0f)));
         TextView close = text("", 14, ink(), true);
         iconOnly(close, R.drawable.ic_close, 20, ink());
@@ -7880,7 +7911,8 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(dp(36.0f), dp(36.0f), Gravity.TOP | Gravity.END);
         closeParams.setMargins(0, dp(12.0f), dp(12.0f), 0);
         top.addView(close, closeParams);
-        final FrameLayout avatar = chatAvatar(name);
+        final FrameLayout avatar = outlinedAvatar();
+        showProfilePhoto(avatar, chatAvatarKey(name), initialOf(name.trim()), 44, ink()); // крупная буква под фото 112dp
         GradientDrawable ring = new GradientDrawable();
         ring.setShape(GradientDrawable.OVAL);
         ring.setStroke(dp(4.0f), surfaceColor());
@@ -7904,6 +7936,7 @@ public final class MainActivity extends Activity {
         // Быстрые действия: три круглые кнопки.
         LinearLayout quick = new LinearLayout(this);
         quick.setGravity(Gravity.CENTER);
+        quick.setPadding(dp(14.0f), 0, dp(14.0f), 0);
         Object[][] actions = {{"Написать", R.drawable.ic_send}, {"Позвонить", R.drawable.ic_audio_call}, {"Профиль", R.drawable.ic_person}};
         for (Object[] action : actions) {
             final String label = (String) action[0];
@@ -7917,8 +7950,10 @@ public final class MainActivity extends Activity {
             circle.addView(icon, new FrameLayout.LayoutParams(dp(22.0f), dp(22.0f), Gravity.CENTER));
             cell.addView(circle, new LinearLayout.LayoutParams(dp(52.0f), dp(52.0f)));
             TextView caption = text(label, 12, ink(), false);
+            caption.setGravity(Gravity.CENTER);
+            caption.setSingleLine(true);
             caption.setPadding(0, dp(6.0f), 0, 0);
-            cell.addView(caption);
+            cell.addView(caption, new LinearLayout.LayoutParams(-1, -2));
             pop(cell, 0.92f);
             cell.setOnClickListener(v -> {
                 closePeerPanel();
@@ -7986,6 +8021,10 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private static int blend(int a, int b, float t) {
+        return Palette.mix(a, b, t);
+    }
+
     private void openPeerPanel() {
         if (this.peer == null || this.shellRoot == null || this.peerPanel != null) {
             return;
@@ -7998,7 +8037,12 @@ public final class MainActivity extends Activity {
         overlay.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout panel = column();
         ScrollView scroller = new ScrollView(this);
-        scroller.setBackgroundColor(surfaceColor());
+        GradientDrawable sheetShape = new GradientDrawable();
+        sheetShape.setColor(surfaceColor());
+        float corner = dp(28.0f);
+        sheetShape.setCornerRadii(new float[]{corner, corner, 0, 0, 0, 0, corner, corner}); // скруглён левый край
+        scroller.setBackground(sheetShape);
+        scroller.setClipToOutline(true);
         scroller.setElevation(dp(12.0f));
         scroller.setFitsSystemWindows(true);
         scroller.addView(panel, new FrameLayout.LayoutParams(-1, -2));
@@ -9399,6 +9443,11 @@ public final class MainActivity extends Activity {
         demo.setChecked(demoFeed());
         card.addView(demo);
         demo.setOnCheckedChangeListener((v, checked) -> this.preferences.edit().putBoolean("demoFeed", checked).apply());
+        Button reset = button("Очистить и залить тестовый контент", false);
+        reset.setOnClickListener(v -> confirmResetToDemo());
+        LinearLayout.LayoutParams resetParams = new LinearLayout.LayoutParams(-1, -2);
+        resetParams.bottomMargin = dp(8.0f);
+        card.addView(reset, resetParams);
         Button demoChats = button("Добавить тестовые переписки", false);
         demoChats.setOnClickListener(v -> {
             seedDemoChats(true);

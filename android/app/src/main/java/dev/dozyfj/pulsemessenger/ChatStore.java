@@ -421,4 +421,18 @@ final class ChatStore extends SQLiteOpenHelper {
         }
         return result;
     }
+
+    /** Удаляет все переписки аккаунта на этом телефоне (список блокировок остаётся). */
+    void wipe(String owner) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.delete("messages", "owner = ?", new String[]{owner});
+            db.delete("chats", "owner = ?", new String[]{owner});
+            db.delete("cursors", "owner = ?", new String[]{owner});
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
 }
