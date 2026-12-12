@@ -83,7 +83,7 @@ final class PulseApi {
                 @Override
                 public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
                     try {
-                        if (chain.length == 0 || !pin.equals(PhoneServerStore.hex(MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded())))) {
+                        if (chain.length == 0 || !pin.equals(hex(MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded())))) {
                             throw new CertificateException("Server fingerprint differs");
                         }
                         chain[0].checkValidity();
@@ -139,7 +139,7 @@ final class PulseApi {
 
     static boolean matchesPin(String pin, String hostname, SSLSession session) {
         try {
-            return pin.equals(PhoneServerStore.hex(MessageDigest.getInstance("SHA-256").digest(session.getPeerCertificates()[0].getEncoded())));
+            return pin.equals(hex(MessageDigest.getInstance("SHA-256").digest(session.getPeerCertificates()[0].getEncoded())));
         } catch (Exception e) {
             return false;
         }
@@ -216,5 +216,13 @@ final class PulseApi {
             body.put("text", text.length() > 2000 ? text.substring(0, 2000) : text); // для зашифрованных сообщений модератор видит текст от заявителя
         }
         request("/v1/reports", body);
+    }
+
+    static String hex(byte[] bytes) {
+        StringBuilder out = new StringBuilder();
+        for (byte b : bytes) {
+            out.append(String.format(java.util.Locale.ROOT, "%02x", b & 0xFF));
+        }
+        return out.toString();
     }
 }

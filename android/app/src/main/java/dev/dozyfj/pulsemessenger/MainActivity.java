@@ -62,7 +62,6 @@ import androidx.core.content.FileProvider;
 import dev.dozyfj.pulsemessenger.CallHistory;
 import dev.dozyfj.pulsemessenger.ChatStore;
 import dev.dozyfj.pulsemessenger.MainActivity;
-import dev.dozyfj.pulsemessenger.PhoneHost;
 import dev.dozyfj.pulsemessenger.PulseApi;
 import dev.dozyfj.pulsemessenger.PulseCalls;
 import dev.dozyfj.pulsemessenger.UpdateManager;
@@ -152,8 +151,6 @@ public final class MainActivity extends Activity {
     private TextView headerAction;
     private TextView headerBack;
     private TextView headerTitle;
-    private Button hostButton;
-    private TextView hostText;
     private LinearLayout list;
     private boolean mainBodySwipe;
     private EditText messageInput;
@@ -161,7 +158,6 @@ public final class MainActivity extends Activity {
     private SlidingTabs notificationTabs;
     private ImageView notificationsButton;
     private String peer;
-    private PhoneHost phoneHost;
     private String photoProfileKey;
     private String photoField = "photo";
     private FrameLayout body;
@@ -210,7 +206,6 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private boolean sectionArchive;
     private SlidingTabs settingsTabs;
-    private Button shareHostButton;
     private TextView status;
     private ChatStore store;
     private float swipeX;
@@ -221,7 +216,6 @@ public final class MainActivity extends Activity {
     private Button updateButton;
     private TextView updateText;
     private UpdateManager updates;
-    private Button useHostButton;
     private ImageView chatMenuButton; // «⋯» пилюлей в шапке чата → выпадающее меню опций
     private Button voiceButton;
     private MediaPlayer voicePlayer;
@@ -286,13 +280,11 @@ public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicBoolean syncing = new AtomicBoolean();
     private final Runnable hidePullRefreshHint = () -> MainActivity.this.hidePullRefreshHintNow();
-    private final Runnable hostListener = () -> MainActivity.this.refreshHostControls();
     private final UpdateManager.Listener updateListener = () -> MainActivity.this.onUpdateChanged();
     private final Runnable poll = new Runnable() {
         @Override
         public void run() {
             MainActivity.this.sync();
-            MainActivity.this.refreshHostControls();
             MainActivity.this.updates.checkIfStale(120_000L); // OTA: раз в 2 минуты, чтобы не упереться в лимит GitHub API (60 запросов в час)
             MainActivity.this.handler.postDelayed(this, 6000L);
         }
@@ -381,7 +373,6 @@ public final class MainActivity extends Activity {
             render();
         });
         this.updates = UpdateManager.get(this);
-        this.phoneHost = PhoneHost.get(this);
         migrateToCloudServer();
         if (bundle != null) {
             boolean z = true;
@@ -478,7 +469,6 @@ public final class MainActivity extends Activity {
         }
         this.handler.post(this.poll);
         this.updates.bind(this.updateListener);
-        this.phoneHost.bind(this.hostListener);
         this.updates.checkIfNeeded();
         ChatWatchService.appVisible = true;
         ChatWatchService.startIfWanted(this); // уведомления в фоне, когда приложение закрыто
@@ -525,7 +515,6 @@ public final class MainActivity extends Activity {
         this.resumed = false;
         this.handler.removeCallbacks(this.poll);
         this.updates.unbind(this.updateListener);
-        this.phoneHost.unbind(this.hostListener);
         super.onPause();
     }
 
@@ -633,6 +622,11 @@ public final class MainActivity extends Activity {
             return;
         }
         hideFeedDrawer();
+    }
+
+    /** chatId: 3–32 символа a-z, 0-9, _ (как на сервере). */
+    static boolean validChatId(String value) {
+        return value.matches("[a-z0-9_]{3,32}") && !value.equals("__proto__") && !value.equals("constructor") && !value.equals("prototype");
     }
 
     // ---- Экран входа/регистрации: без аккаунта на сервере приложение дальше не пускает ----
@@ -1314,6 +1308,11 @@ public final class MainActivity extends Activity {
         headingRow.addView(this.chatMenuButton, menuParams);
         this.headerAction = headerControl("↻");
         headingRow.addView(this.headerAction, new LinearLayout.LayoutParams(dp(38.0f), dp(40.0f)));
+        // «Вы · Лента» — переключатель-пилюля по центру шапки (только в «Профиле»).
+        this.profileSwitch = new LinearLayout(this);
+        this.profileSwitch.setPadding(dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f));
+        this.profileSwitch.setVisibility(View.GONE);
+        headerLine.addView(this.profileSwitch, new FrameLayout.LayoutParams(-2, dp(40.0f), Gravity.CENTER));
         buildSearchPanel(headerLine);
         // Главный экран: содержимое раздела, под ним — нижний док разделов.
         LinearLayout mainRow = new LinearLayout(this);
@@ -1753,10 +1752,6 @@ public final class MainActivity extends Activity {
         this.messageInput = null;
         this.updateText = null;
         this.updateButton = null;
-        this.hostText = null;
-        this.hostButton = null;
-        this.useHostButton = null;
-        this.shareHostButton = null;
         this.authStatus = null;
         updateStatus();
         updateHeader();
@@ -3303,28 +3298,39 @@ public final class MainActivity extends Activity {
         return "wall." + owner() + ".";
     }
 
-    /** Вкладки профиля «Вы · Лента» — как категории в «Сообществах»: под поиском, с полоской под выбранной. */
-    private void addProfileTabs() {
-        LinearLayout row = new LinearLayout(this);
-        row.setBackground(tabDivider());
+    private LinearLayout profileSwitch;
+
+    /** Переключатель «Вы · Лента» в шапке «Профиля»: пилюля, выбранная половина залита акцентом. */
+    private void renderProfileSwitch(boolean visible) {
+        if (this.profileSwitch == null) {
+            return;
+        }
+        this.profileSwitch.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (!visible) {
+            return;
+        }
+        this.profileSwitch.removeAllViews();
+        this.profileSwitch.setBackground(surface(containerHigh(), 20, 0));
         String[] labels = {"Вы", "Лента"};
         int[] sections = {PROFILE_FEED, PROFILE_RECS};
         for (int i = 0; i < 2; i++) {
             final int section = sections[i];
             boolean on = this.feedSection == section;
-            TextView tab = tabLabel(labels[i], on);
-            tab.setBackground(on ? tabUnderline() : null);
+            TextView tab = text(labels[i], 15, on ? onAccent() : muted(), true);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(dp(22.0f), 0, dp(22.0f), 0);
+            tab.setBackground(on ? accentPill(17) : null);
+            tab.setContentDescription(labels[i]);
+            pop(tab, 0.94f);
             tab.setOnClickListener(v -> selectProfileTab(section));
-            row.addView(tab, new LinearLayout.LayoutParams(-2, dp(44.0f)));
+            this.profileSwitch.addView(tab, new LinearLayout.LayoutParams(-2, -1));
         }
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(6.0f);
-        this.content.addView(row, params);
     }
+
 
     private void showFeedPage() {
         if (this.feedSection != PROFILE_ALBUM && this.openFolder == null) {
-            addProfileTabs(); // поиск — лупой в шапке
+            // «Вы · Лента» — переключателем по центру шапки (renderProfileSwitch), не на странице.
 
         }
         if (this.feedSection == PROFILE_ALBUM) {
@@ -7211,26 +7217,14 @@ public final class MainActivity extends Activity {
     };
 
     /** Кладёт тестовые переписки в локальную базу. force=false — один раз на аккаунт (при включённом тестовом контенте). */
-    /** Чистка старого контента и свежий тестовый: переписки на телефоне, контент сервера на телефоне (если он здесь). */
+    /** Чистка старого контента и свежий тестовый: переписки на этом телефоне. */
     private void confirmResetToDemo() {
-        final boolean hostHere = PhoneHost.wanted(this);
-        String message = "Удалятся все переписки на этом телефоне" + (hostHere
-                ? ", а на сервере этого телефона — посты, истории, реакции, комментарии, сообщества с каналами и недоставленные сообщения"
-                : "") + ". Аккаунты, пароли, ключи шифрования, профили и подписки останутся. Затем появятся свежие тестовые чаты и лента."
-                + (hostHere ? "" : "\n\nКонтент на чужом сервере (VPS) отсюда не чистится.");
+        String message = "Удалятся все переписки на этом телефоне. Аккаунт, ключи шифрования, профиль и подписки останутся. Затем появятся свежие тестовые чаты и лента.\n\nКонтент на сервере отсюда не чистится.";
         showDialog(new SheetBuilder().setTitle("Очистить и залить тестовое?").setMessage(message)
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Очистить", (d, w) -> {
                     String currentOwner = owner();
                     this.store.wipe(currentOwner);
-                    if (hostHere) {
-                        PhoneServerStore server = new PhoneServerStore(this);
-                        try {
-                            server.wipeContent();
-                        } finally {
-                            server.close();
-                        }
-                    }
                     this.demoReactions.clear();
                     this.demoComments.clear();
                     this.preferences.edit().putBoolean("demoFeed", true).remove("demoChats|" + currentOwner).apply();
@@ -9763,8 +9757,11 @@ public final class MainActivity extends Activity {
                     .remove("server").remove("user").remove("token");
         }
         change.apply();
-        if (PhoneHost.wanted(this) || this.phoneHost.phase() == PhoneHost.Phase.RUNNING) {
-            this.phoneHost.stop();
+        // Локального сервера на телефоне больше нет (0.19.2): его база и настройки удаляются один раз.
+        if (!this.preferences.getBoolean("localServerRemoved", false)) {
+            deleteDatabase("pulse-host.db");
+            getSharedPreferences("phone_host", MODE_PRIVATE).edit().clear().apply();
+            this.preferences.edit().putBoolean("localServerRemoved", true).remove("localServer").apply();
         }
     }
 
@@ -9780,7 +9777,7 @@ public final class MainActivity extends Activity {
         } else if (current.equals(cloud)) {
             active = "Сервер chatPuls · " + cloud.replace("https://", "");
         } else {
-            active = (current.equals(local) || current.equals(this.phoneHost.localUrl()) || current.contains("#sha256=")) ? "Локальный сервер" : "Свой сервер";
+            active = "Свой сервер · " + current.replace("https://", "");
         }
         overview.addView(text(active, 15, muted(), false));
         LinearLayout cloudCard = newCard();
@@ -9858,186 +9855,7 @@ public final class MainActivity extends Activity {
         sync();
     }
 
-    private void showPhoneHost() {
-        LinearLayout card = newCard();
-        card.addView(text("Сервер на этом телефоне", 19, ink(), true));
-        TextView hint = text("Общий сервер для телефонов в одной сети Wi-Fi. Аккаунты и сообщения сервера хранятся здесь отдельно от локальных чатов.", 14, muted(), false);
-        hint.setPadding(0, dp(8.0f), 0, dp(8.0f));
-        card.addView(hint);
-        this.hostText = text("", 13, muted(), false);
-        this.hostText.setTextIsSelectable(true);
-        card.addView(this.hostText);
-        this.hostButton = button("Запустить сервер", false);
-        card.addView(this.hostButton, new LinearLayout.LayoutParams(-1, -2));
-        this.hostButton.setOnClickListener(v -> {
-            if (this.phoneHost.phase() != PhoneHost.Phase.RUNNING) {
-                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
-                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 74);
-                }
-                this.phoneHost.start();
-                return;
-            }
-            this.phoneHost.stop();
 
-        });
-        this.useHostButton = button("Подключиться на этом телефоне", false);
-        card.addView(this.useHostButton, new LinearLayout.LayoutParams(-1, -2));
-        this.useHostButton.setOnClickListener(v -> {
-            String address = this.phoneHost.localUrl();
-            if (address.isEmpty()) {
-                return;
-            }
-            this.preferences.edit().putString("localServer", address).apply();
-            selectServer(address);
-
-        });
-        this.shareHostButton = button("Поделиться подключением", false);
-        card.addView(this.shareHostButton, new LinearLayout.LayoutParams(-1, -2));
-        this.shareHostButton.setOnClickListener(v -> {
-            List<String> addresses = this.phoneHost.lanUrls();
-            if (addresses.isEmpty()) {
-                return;
-            }
-            final String[] options = (String[]) addresses.toArray(new String[0]);
-            if (options.length == 1) {
-                shareHost(options[0]);
-            } else {
-                actionSheet("Выберите адрес своей сети Wi-Fi", options, (dialog, which) -> shareHost(options[which]));
-            }
-
-        });
-        Button findLan = button("Найти серверы в Wi-Fi", false);
-        card.addView(findLan, new LinearLayout.LayoutParams(-1, -2));
-        findLan.setOnClickListener(v -> discoverLanServers());
-        Button adminKey = button("Ключ администратора", false);
-        card.addView(adminKey, new LinearLayout.LayoutParams(-1, -2));
-        adminKey.setOnClickListener(v -> showAdminKey());
-        refreshHostControls();
-    }
-
-    /** Поиск серверов chatPuls в той же Wi-Fi сети (mDNS): нажал — подключился, без ссылки. */
-    private void discoverLanServers() {
-        final android.net.nsd.NsdManager nsd = (android.net.nsd.NsdManager) getSystemService(NSD_SERVICE);
-        if (nsd == null) {
-            Toast.makeText(this, "Поиск в сети недоступен на этом телефоне", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        final Dialog sheet = new Dialog(this);
-        sheet.requestWindowFeature(1);
-        LinearLayout panel = column();
-        panel.setPadding(dp(20.0f), dp(10.0f), dp(20.0f), dp(24.0f));
-        panel.addView(text("Серверы в вашей сети", 20, ink(), true));
-        final TextView status = text("Ищем серверы chatPuls в этой Wi-Fi сети…", 13, muted(), false);
-        status.setPadding(0, dp(4.0f), 0, dp(10.0f));
-        panel.addView(status);
-        final LinearLayout list = column();
-        panel.addView(list, new LinearLayout.LayoutParams(-1, -2));
-        final java.util.Set<String> seen = new java.util.HashSet<>();
-        final java.util.ArrayDeque<android.net.nsd.NsdServiceInfo> queue = new java.util.ArrayDeque<>();
-        final boolean[] resolving = {false};
-        final boolean[] open = {true};
-        final Runnable[] next = new Runnable[1];
-        // Старый API умеет резолвить только по одному сервису за раз — идём очередью.
-        next[0] = () -> {
-            if (!open[0] || resolving[0] || queue.isEmpty()) {
-                return;
-            }
-            resolving[0] = true;
-            android.net.nsd.NsdServiceInfo found = queue.poll();
-            try {
-                nsd.resolveService(found, new android.net.nsd.NsdManager.ResolveListener() {
-                    @Override
-                    public void onResolveFailed(android.net.nsd.NsdServiceInfo serviceInfo, int errorCode) {
-                        MainActivity.this.handler.post(() -> {
-                            resolving[0] = false;
-                            next[0].run();
-                        });
-                    }
-
-                    @Override
-                    public void onServiceResolved(android.net.nsd.NsdServiceInfo info) {
-                        String host = info.getHost() == null ? "" : info.getHost().getHostAddress();
-                        byte[] raw = info.getAttributes() == null ? null : info.getAttributes().get("fp");
-                        String fp = raw == null ? "" : new String(raw, java.nio.charset.StandardCharsets.UTF_8);
-                        final String url = host.isEmpty() || host.contains(":") || fp.isEmpty() ? null
-                                : "https://" + host + ":" + info.getPort() + "#sha256=" + fp;
-                        final String name = info.getServiceName();
-                        MainActivity.this.handler.post(() -> {
-                            resolving[0] = false;
-                            if (open[0] && url != null && seen.add(url)) {
-                                status.setText("Нажмите на сервер, чтобы подключиться, затем войдите или зарегистрируйтесь.");
-                                LinearLayout row = column();
-                                row.setPadding(dp(14.0f), dp(12.0f), dp(14.0f), dp(12.0f));
-                                row.setBackground(new RippleDrawable(ColorStateList.valueOf(MainActivity.this.dark ? 0x22FFFFFF : 0x1A000000), card(), null));
-                                row.addView(text(name, 16, ink(), true));
-                                row.addView(text(url.substring(8, url.indexOf('#')), 12, muted(), false));
-                                pop(row, 0.97f);
-                                row.setOnClickListener(v -> {
-                                    sheet.dismiss();
-                                    selectServer(url);
-                                    Toast.makeText(MainActivity.this, "Подключено к «" + name + "». Войдите или зарегистрируйтесь.", Toast.LENGTH_LONG).show();
-                                });
-                                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-                                rowParams.bottomMargin = dp(8.0f);
-                                list.addView(row, rowParams);
-                            }
-                            next[0].run();
-                        });
-                    }
-                });
-            } catch (RuntimeException e) {
-                resolving[0] = false;
-            }
-        };
-        final android.net.nsd.NsdManager.DiscoveryListener discovery = new android.net.nsd.NsdManager.DiscoveryListener() {
-            @Override
-            public void onStartDiscoveryFailed(String serviceType, int errorCode) {
-                MainActivity.this.handler.post(() -> status.setText("Не удалось начать поиск. Проверьте Wi-Fi."));
-            }
-
-            @Override
-            public void onStopDiscoveryFailed(String serviceType, int errorCode) {
-            }
-
-            @Override
-            public void onDiscoveryStarted(String serviceType) {
-            }
-
-            @Override
-            public void onDiscoveryStopped(String serviceType) {
-            }
-
-            @Override
-            public void onServiceFound(android.net.nsd.NsdServiceInfo serviceInfo) {
-                MainActivity.this.handler.post(() -> {
-                    queue.add(serviceInfo);
-                    next[0].run();
-                });
-            }
-
-            @Override
-            public void onServiceLost(android.net.nsd.NsdServiceInfo serviceInfo) {
-            }
-        };
-        try {
-            nsd.discoverServices(PhoneHost.NSD_TYPE, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, discovery);
-        } catch (RuntimeException e) {
-            status.setText("Не удалось начать поиск. Проверьте Wi-Fi.");
-        }
-        this.handler.postDelayed(() -> {
-            if (open[0] && seen.isEmpty()) {
-                status.setText("Пока ничего не найдено. Проверьте, что на телефоне друга запущен сервер (Настройки → Сервер) и вы в одной Wi-Fi сети. Поиск продолжается…");
-            }
-        }, 8000);
-        sheet.setOnDismissListener(d -> {
-            open[0] = false;
-            try {
-                nsd.stopServiceDiscovery(discovery);
-            } catch (RuntimeException ignored) {
-            }
-        });
-        showSheet(sheet, panel);
-    }
 
     private static final String[] REPORT_REASONS = {"Спам", "Оскорбления", "Мошенничество", "Неприемлемый контент", "Другое"};
 
@@ -10065,66 +9883,8 @@ public final class MainActivity extends Activity {
                 }));
     }
 
-    /** Ключ для приложения LunaX Admin: адрес сервера + секретный ключ. */
-    private void showAdminKey() {
-        List<String> addresses = this.phoneHost.lanUrls();
-        String address = addresses.isEmpty() ? this.phoneHost.localUrl() : addresses.get(0);
-        final String key = PhoneServerStore.adminToken(this);
-        final String share = "chatPuls Admin\n" + address + "\n" + key;
-        TextView details = text("Откройте chatPuls Admin на телефоне модератора и вставьте эти данные. С ключом можно банить пользователей и удалять сообщения, поэтому не отправляйте его посторонним.\n\n"
-                + (address.isEmpty() ? "Запустите сервер, чтобы появился адрес." : address) + "\n\n" + key, 13, ink(), false);
-        details.setTextIsSelectable(true);
-        details.setPadding(dp(22.0f), dp(8.0f), dp(22.0f), 0);
-        showDialog(new SheetBuilder().setTitle("Ключ администратора").setView(details)
-                .setPositiveButton("Поделиться", (dialog, which) -> {
-                    try {
-                        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, share), "Ключ chatPuls Admin"));
-                    } catch (ActivityNotFoundException e) {
-                        Toast.makeText(this, "Скопируйте ключ из окна", Toast.LENGTH_LONG).show();
-                    }
-                })
-                .setNeutralButton("Новый ключ", (dialog, which) -> showDialog(new SheetBuilder().setTitle("Сменить ключ?")
-                        .setMessage("Старый ключ перестанет работать во всех копиях chatPuls Admin.")
-                        .setNegativeButton("Отмена", null)
-                        .setPositiveButton("Сменить", (d, w) -> {
-                            PhoneServerStore.rotateAdminToken(this);
-                            showAdminKey();
-                        }).create()))
-                .setNegativeButton("Закрыть", null).create());
-    }
 
-    private void shareHost(String address) {
-        try {
-            startActivity(Intent.createChooser(new Intent("android.intent.action.SEND").setType("text/plain").putExtra("android.intent.extra.TEXT", address), "Подключение к chatPuls"));
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, "Скопируйте адрес сервера из настроек", Toast.LENGTH_LONG).show();
-        }
-    }
 
-    public void refreshHostControls() {
-        String description;
-        if (this.hostText == null) {
-            return;
-        }
-        PhoneHost.Phase phase = this.phoneHost.phase();
-        boolean running = phase == PhoneHost.Phase.RUNNING;
-        if (running) {
-            List<String> addresses = this.phoneHost.lanUrls();
-            description = "Сервер включён · HTTPS · порт 8443\n" + (addresses.isEmpty() ? "Подключите Wi-Fi для других телефонов." : String.join("\n\n", addresses)) + "\n\nНа другом телефоне вставьте полную ссылку в настройки chatPuls. Для интернета нужен отдельный HTTPS-туннель. Сервер расходует заряд; Android может остановить его.";
-        } else if (phase == PhoneHost.Phase.STARTING) {
-            description = "Запускаем сервер…";
-        } else if (phase == PhoneHost.Phase.STOPPING) {
-            description = "Останавливаем сервер…";
-        } else {
-            description = phase == PhoneHost.Phase.ERROR ? "Сервер не прошёл проверку подключения. Проверьте порт 8443 и повторите запуск." : "Сервер выключен. Данные сохраняются после остановки.";
-        }
-        this.hostText.setText(description);
-        this.hostButton.setText(running ? "Остановить сервер" : "Запустить сервер");
-        this.hostButton.setEnabled((phase == PhoneHost.Phase.STARTING || phase == PhoneHost.Phase.STOPPING) ? false : true);
-        this.useHostButton.setVisibility(running ? View.VISIBLE : View.GONE);
-        this.shareHostButton.setVisibility(running ? View.VISIBLE : View.GONE);
-        this.shareHostButton.setEnabled(running && !this.phoneHost.lanUrls().isEmpty());
-    }
 
     private EditText field(String hint, int inputType) {
         EditText v = new EditText(this);
@@ -10412,7 +10172,7 @@ public final class MainActivity extends Activity {
             this.preferences.edit().putString("serverDraft", base).apply();
             final String name = username.getText().toString().trim().toLowerCase(Locale.ROOT);
             final String secret = password.getText().toString();
-            if (!PhoneServerStore.validName(name)) {
+            if (!validChatId(name)) {
                 username.setError("chatId: 3–32 латинские буквы, цифры или _");
                 return;
             }
@@ -10590,7 +10350,10 @@ public final class MainActivity extends Activity {
         this.headerMenuButton.setVisibility(View.GONE); // бургер убран: всё его меню есть в «⋯» справа
         View headingRowView = (View) this.headerMenuButton.getParent();
         headingRowView.setPadding(dp(mainHeader ? 16.0f : 4.0f), headingRowView.getPaddingTop(), headingRowView.getPaddingRight(), headingRowView.getPaddingBottom());
-        this.pulseBrand.setVisibility(mainHeader ? View.VISIBLE : View.GONE);
+        boolean profileSwitcher = mainHeader && this.page == 6 && !this.friendsOpen && this.openProfile == null && this.openFolder == null
+                && (this.feedSection == PROFILE_FEED || this.feedSection == PROFILE_RECS);
+        this.pulseBrand.setVisibility(mainHeader && !profileSwitcher ? View.VISIBLE : View.GONE);
+        renderProfileSwitch(profileSwitcher);
         if (this.brandText != null) {
             this.brandText.setText(sectionTitle()); // вместо лого — название раздела
         }
