@@ -9685,10 +9685,9 @@ public final class MainActivity extends Activity {
     private void showAccountSettings() {
         LinearLayout card = newCard();
         if (onlineAccount()) {
-            card.addView(text("Аккаунт: " + user(), 16, ink(), true));
-            TextView host = text(this.preferences.getString("server", ""), 13, muted(), false);
-            host.setPadding(0, dp(6.0f), 0, dp(10.0f));
-            card.addView(host);
+            TextView account = text("@" + user(), 17, ink(), true);
+            account.setPadding(0, 0, 0, dp(12.0f)); // адрес сервера здесь не показываем — пользователю он не нужен
+            card.addView(account);
             Button local = button("Выйти из аккаунта", false);
             card.addView(local);
             local.setOnClickListener(v -> {
