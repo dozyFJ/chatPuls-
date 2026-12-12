@@ -9490,9 +9490,8 @@ public final class MainActivity extends Activity {
     private void showSettings() {
         settingsSection("Приложение", R.drawable.ic_settings);
         showAppSettings();
-        settingsSection("Подключение", R.drawable.ic_server); // аккаунт и сервер — один раздел
-        showAccountSettings();
-        showServerSettings();
+        settingsSection("Аккаунт", R.drawable.ic_feed_profile);
+        showAccountSettings(); // карточек сервера и подключения в настройках нет (0.19.4): сервер один, адрес — на экране входа
     }
 
     private void settingsSection(String title, int icon) {
@@ -9767,66 +9766,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void showServerSettings() {
-        String active;
-        final String cloud = this.preferences.getString("cloudServer", "");
-        final String local = this.preferences.getString("localServer", "");
-        String current = this.preferences.getString("server", "");
-        LinearLayout overview = newCard();
-        overview.addView(text("Текущее подключение", 19, ink(), true));
-        if (current.isEmpty()) {
-            active = "Не подключено — войдите или создайте аккаунт";
-        } else if (current.equals(cloud)) {
-            active = "Сервер chatPuls · " + cloud.replace("https://", "");
-        } else {
-            active = "Свой сервер · " + current.replace("https://", "");
-        }
-        overview.addView(text(active, 15, muted(), false));
-        LinearLayout cloudCard = newCard();
-        cloudCard.addView(text("Сервер chatPuls", 19, ink(), true));
-        cloudCard.addView(text(cloud.isEmpty() ? "Укажите HTTPS-адрес своего сервера (VPS)." : cloud, 14, muted(), false));
-        Button cloudConnect = button(cloud.isEmpty() ? "Указать сервер" : "Подключиться к этому серверу", false);
-        cloudCard.addView(cloudConnect, new LinearLayout.LayoutParams(-1, -2));
-        cloudConnect.setOnClickListener(v -> {
-            if (!cloud.isEmpty()) {
-                selectServer(cloud);
-            } else {
-                editServerAddress(true);
-            }
 
-        });
-        if (!cloud.isEmpty()) {
-            Button edit = button("Изменить адрес сервера", false);
-            cloudCard.addView(edit, new LinearLayout.LayoutParams(-1, -2));
-            edit.setOnClickListener(v -> editServerAddress(true));
-        }
-        // Локальный сервер и сервер на телефоне выключены с 0.19.0 (всё через общий сервер на VPS).
-    }
-
-    private void editServerAddress(final boolean cloud) {
-        final String key = cloud ? "cloudServer" : "localServer";
-        final EditText input = field(cloud ? "HTTPS-адрес" : "Ссылка подключения", 17);
-        input.setText(this.preferences.getString(key, ""));
-        LinearLayout form = column();
-        form.setPadding(dp(20.0f), dp(8.0f), dp(20.0f), 0);
-        form.addView(input);
-        final Sheet dialog = new SheetBuilder().setTitle(cloud ? "Сервер chatPuls" : "Локальный сервер").setView(form).setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).setPositiveButton("Подключиться", (DialogInterface.OnClickListener) null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(-1).setOnClickListener(v -> {
-            try {
-                String address = PulseApi.normalizeUrl(input.getText().toString());
-                if (cloud && (!address.startsWith("https://") || address.contains("#"))) {
-                    throw new IllegalArgumentException("Expected public HTTPS URL");
-                }
-                this.preferences.edit().putString(key, address).apply();
-                dialog.dismiss();
-                selectServer(address);
-            } catch (Exception e) {
-                input.setError(cloud ? "Укажите HTTPS-адрес сервера chatPuls" : "Укажите полную ссылку подключения");
-            }
-
-        }));
-        showDialog(dialog);
-    }
 
     private String serverSessionKey(String address) {
         return "session." + address + ".";
@@ -10266,7 +10206,7 @@ public final class MainActivity extends Activity {
         if (this.peer != null) {
             TextView textView = this.status;
             if (this.connectionStatus.isEmpty()) {
-                str = onlineAccount() ? "Ожидание сети" : "Не вошли · Настройки → Подключение";
+                str = onlineAccount() ? "Ожидание сети" : "Не вошли в аккаунт";
             } else {
                 str = this.connectionStatus;
             }
