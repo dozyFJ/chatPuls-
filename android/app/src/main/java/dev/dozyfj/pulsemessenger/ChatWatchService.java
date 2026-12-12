@@ -26,7 +26,7 @@ import org.json.JSONObject;
  */
 public final class ChatWatchService extends Service {
     static final String CHANNEL_WATCH = "chat-watch";
-    static final String CHANNEL_MESSAGES = "messages";
+    static final String CHANNEL_MESSAGES = "messages_v2"; // v2: свой звук chatPuls (звук канала меняется только новым каналом)
     static final String EXTRA_PEER = "openPeer";
     private static final int WATCH_ID = 74;
     private static final long INTERVAL = 20_000L;
@@ -72,7 +72,11 @@ public final class ChatWatchService extends Service {
         messages.setDescription("Новые личные сообщения");
         messages.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         messages.enableVibration(true);
+        messages.setSound(android.net.Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.cp_message),
+                new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
         manager.createNotificationChannel(messages);
+        manager.deleteNotificationChannel("messages"); // старый канал с системным звуком
     }
 
     @Override

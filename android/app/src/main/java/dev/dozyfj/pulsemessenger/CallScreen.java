@@ -38,6 +38,11 @@ final class CallScreen {
     private View avatarView;
     private Button endAction;
     private boolean connected;
+    private android.widget.FrameLayout root;
+    private View backdrop;
+    private View halo;
+    private View kindRow;
+    private boolean video;
 
     // Цвета текущей темы приложения (тёмные тона палитры): accent, onAccent, accentPill, primaryContainer, … containerHigh.
     // Задаёт MainActivity через useTheme(); по умолчанию — «Океан».
@@ -61,6 +66,7 @@ final class CallScreen {
         String name = str.trim().isEmpty() ? "?" : str;
         int tint = theme[3]; // primaryContainer темы — фон и круг без фото
         android.widget.FrameLayout root = new android.widget.FrameLayout(activity);
+        this.root = root;
         root.setBackgroundColor(BACKGROUND);
         // Фон: размытое фото (уменьшаем до ~32px и растягиваем + RenderEffect на Android 12+) или градиент цвета аватара.
         if (bitmap != null) {
@@ -78,10 +84,12 @@ final class CallScreen {
                 backdrop.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dp(18), dp(18), android.graphics.Shader.TileMode.CLAMP));
             }
             root.addView(backdrop, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            this.backdrop = backdrop;
         } else {
             View backdrop = new View(activity);
             backdrop.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{tint, theme[6]}));
             root.addView(backdrop, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            this.backdrop = backdrop;
         }
         View shade = new View(activity);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x66000000, 0x99000000, 0xE6000000}));
@@ -122,6 +130,7 @@ final class CallScreen {
         this.avatarView = avatar;
         halo.addView(avatar, new android.widget.FrameLayout.LayoutParams(dp(148), dp(148), Gravity.CENTER));
         this.screen.addView(halo, new LinearLayout.LayoutParams(dp(250), dp(250)));
+        this.halo = halo;
         TextView title = label(name, 30, -1, true);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
@@ -142,6 +151,7 @@ final class CallScreen {
         LinearLayout.LayoutParams kindParams = new LinearLayout.LayoutParams(-1, -2);
         kindParams.topMargin = dp(10);
         this.screen.addView(kind, kindParams);
+        this.kindRow = kind;
         int min = Math.min(dp(430), activity.getResources().getDisplayMetrics().widthPixels - dp(44));
         this.microphoneRow = new LinearLayout(activity);
         this.microphoneRow.setGravity(Gravity.CENTER);
@@ -437,6 +447,34 @@ final class CallScreen {
                 postInvalidateDelayed(55L);
             }
         }
+    }
+
+    /** Видеозвонок: WebView с видео собеседника — на весь экран под затемнением и кнопками. */
+    void attachVideo(View web) {
+        this.video = true;
+        web.setBackgroundColor(0xFF000000);
+        this.root.addView(web, 1, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        View shade = this.root.getChildAt(2); // затемнение: на видео — только сверху и снизу, под текстом и кнопками
+        if (shade != null && shade != this.screen) {
+            shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x99000000, 0x00000000, 0x00000000, 0xB3000000}));
+        }
+        this.header.setText("🔒 chatPuls · видеозвонок");
+    }
+
+    /** Пошло видео собеседника: фото, кольца и волна прячутся, остаются шапка, статус и кнопки поверх видео. */
+    void showVideo() {
+        if (!this.video) {
+            return;
+        }
+        if (this.backdrop != null) {
+            this.backdrop.setVisibility(View.GONE);
+        }
+        this.halo.setVisibility(View.INVISIBLE);
+        this.kindRow.setVisibility(View.GONE);
+    }
+
+    boolean isVideo() {
+        return this.video;
     }
 
     void attachMedia(View web) {

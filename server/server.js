@@ -844,11 +844,11 @@ export async function createServer({ file, adminToken, turnSecret = process.env.
           return reply(res, 200, { calls: items });
         }
         if (req.method !== 'POST') return reply(res, 404, { error: 'not found' });
-        const input = await json(req, res);
+        const input = await json(req, res, 64_000); // SDP видеозвонка с ICE-кандидатами заметно длиннее аудио
         if (!input) return;
         const id = typeof input.id === 'string' ? input.id : '';
         if (!/^[a-f0-9-]{36}$/.test(id)) return reply(res, 400, { error: 'invalid call' });
-        const sdp = typeof input.sdp === 'string' && input.sdp.startsWith('v=0') && input.sdp.length <= 12000 ? input.sdp : null;
+        const sdp = typeof input.sdp === 'string' && input.sdp.startsWith('v=0') && input.sdp.length <= 48_000 ? input.sdp : null;
         let call = calls.get(id);
         if (input.action === 'offer') {
           const to = normalized(input.to);

@@ -80,6 +80,9 @@ final class PulseCalls {
         ImageView returnMic;
         final String offer;
         final String peer;
+        final boolean video;
+        boolean camera = true;
+        Button cameraButton;
         boolean published;
         Ringtone ringtone;
         boolean vibrating;
@@ -89,10 +92,15 @@ final class PulseCalls {
         int previousAudioMode = -1;
 
         Session(Account account, String id, String peer, String offer) {
+            this(account, id, peer, offer, offer != null && offer.contains("m=video"));
+        }
+
+        Session(Account account, String id, String peer, String offer, boolean video) {
             this.account = account;
             this.id = id;
             this.peer = peer;
             this.offer = offer;
+            this.video = video;
         }
 
         boolean outgoing() {
@@ -130,6 +138,10 @@ final class PulseCalls {
     }
 
     void call(String peer) {
+        call(peer, false);
+    }
+
+    void call(String peer, boolean video) {
         Account account = this.currentAccount.get();
         if (account == null) {
             toast("Для звонка войдите на сервер chatPuls");
@@ -141,20 +153,24 @@ final class PulseCalls {
         if (this.blocked.test(peer)) {
             toast("Сначала разблокируйте контакт");
         } else {
-            requestMicrophone(new Session(account, UUID.randomUUID().toString(), peer, null));
+            requestMicrophone(new Session(account, UUID.randomUUID().toString(), peer, null, video));
         }
     }
 
     public void requestMicrophone(Session session) {
-        if (this.activity.checkSelfPermission("android.permission.RECORD_AUDIO") == 0) {
+        boolean mic = this.activity.checkSelfPermission("android.permission.RECORD_AUDIO") == 0;
+        boolean cam = !session.video || this.activity.checkSelfPermission("android.permission.CAMERA") == 0;
+        if (mic && cam) {
             startAudio(session);
         } else {
             this.permissionTarget = session;
-            this.activity.requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, 46);
+            this.activity.requestPermissions(session.video ? new String[]{"android.permission.RECORD_AUDIO", "android.permission.CAMERA"}
+                    : new String[]{"android.permission.RECORD_AUDIO"}, 46);
         }
     }
 
-    void microphoneResult(boolean granted) {
+    void microphoneResult(boolean ignored) {
+        boolean granted = this.activity.checkSelfPermission("android.permission.RECORD_AUDIO") == 0;
         Session target = this.permissionTarget;
         this.permissionTarget = null;
         if (target == null) {
@@ -169,6 +185,10 @@ final class PulseCalls {
                 return;
             }
             return;
+        }
+        if (target.video && this.activity.checkSelfPermission("android.permission.CAMERA") != 0) {
+            target.camera = false;
+            toast("Без доступа к камере — только голос");
         }
         startAudio(target);
     }
@@ -255,6 +275,7 @@ final class PulseCalls {
                     }
                     if (session.outgoing() && !session.answered && state.equals("answered") && session.web != null) {
                         session.answered = true;
+                        PulseSounds.stopLoop();
                         session.status.setText("Соединение…");
                         session.web.evaluateJavascript("acceptAnswer(" + JSONObject.quote(item.optString("answer")) + ")", null);
                         return;
@@ -286,20 +307,11 @@ final class PulseCalls {
     }
 
     private void showIncoming(final Session session) {
-        session.dialog = new CallScreen(this.activity, session.peer, "Входящий звонок", true, this.avatar.apply(session.peer));
+        session.dialog = new CallScreen(this.activity, session.peer, session.video ? "Входящий видеозвонок" : "Входящий звонок", true, this.avatar.apply(session.peer));
         session.dialog.action("Отклонить", 0xFFB33B45, () -> finish(session, true, CallHistory.Outcome.DECLINED));
         session.dialog.action("Принять", 0xFF27744C, () -> PulseCalls.this.requestMicrophone(session));
         session.dialog.show(() -> finish(session, true));
-        try {
-            session.ringtone = RingtoneManager.getRingtone(this.activity, RingtoneManager.getDefaultUri(1));
-            if (session.ringtone != null) {
-                if (Build.VERSION.SDK_INT >= 28) {
-                    session.ringtone.setLooping(true);
-                }
-                session.ringtone.play();
-            }
-        } catch (RuntimeException e) {
-        }
+        PulseSounds.ringtone(this.activity); // фирменная мелодия chatPuls (в беззвучном режиме — только вибрация)
         vibrate(session);
     }
 
@@ -319,13 +331,26 @@ final class PulseCalls {
             session.dialog = new CallScreen(this.activity, session.peer, "Ожидание сети…", !session.outgoing(), this.avatar.apply(session.peer));
             session.status = session.dialog.status;
             session.web = new WebView(this.activity);
-            session.dialog.attachMedia(session.web);
+            boolean video = session.video && session.camera;
+            if (video) {
+                session.dialog.attachVideo(session.web);
+            } else {
+                session.dialog.attachMedia(session.web);
+            }
             session.muteButton = session.dialog.microphone(() -> PulseCalls.toggleMute(session));
+            if (video) {
+                session.cameraButton = session.dialog.tool(R.drawable.ic_video_call, "Камера", () -> toggleCamera(session));
+                session.dialog.tool(R.drawable.ic_repost, "Повернуть", () -> {
+                    if (session.web != null) {
+                        session.web.evaluateJavascript("switchCamera()", null);
+                    }
+                });
+            }
             session.speakerButton = session.dialog.tool(R.drawable.ic_volume_up, "Динамик", () -> toggleSpeaker(session));
             if (bluetoothDevice() != null) {
                 session.bluetoothButton = session.dialog.tool(R.drawable.ic_bluetooth, "Гарнитура", () -> toggleBluetooth(session));
             }
-            session.dialog.tool(R.drawable.ic_chat_empty, "Чат", () -> {
+            if (!video) session.dialog.tool(R.drawable.ic_chat_empty, "Чат", () -> {
                 minimize(session);
                 if (this.openChat != null) {
                     this.openChat.accept(session.peer);
@@ -337,7 +362,13 @@ final class PulseCalls {
             AudioManager audio = (AudioManager) this.activity.getSystemService(AudioManager.class);
             session.previousAudioMode = audio.getMode();
             audio.setMode(3);
+            if (video && !session.speaker) {
+                toggleSpeaker(session); // видеозвонок — сразу на громкую, как в мессенджерах
+            }
             configureWeb(session);
+            if (session.outgoing()) {
+                PulseSounds.ringback(this.activity); // фирменный гудок ожидания ответа
+            }
             this.main.postDelayed(() -> {
                 if (this.active != session || session.published) {
                     return;
@@ -525,6 +556,15 @@ final class PulseCalls {
         session.returnMic = null;
     }
 
+    private void toggleCamera(Session session) {
+        if (session.web == null || session.cameraButton == null) {
+            return;
+        }
+        session.camera = !session.camera;
+        session.web.evaluateJavascript("setCamera(" + session.camera + ")", null);
+        session.dialog.setTool(session.cameraButton, !session.camera, R.drawable.ic_video_call, session.camera ? "Камера" : "Камера выкл.");
+    }
+
     static void toggleMute(Session session) {
         session.muted = !session.muted;
         session.web.evaluateJavascript("mute(" + session.muted + ")", null);
@@ -580,7 +620,7 @@ final class PulseCalls {
                     final String servers = ice;
                     PulseCalls.this.main.post(() -> {
                         if (PulseCalls.this.active == session && session.web != null) {
-                            view.evaluateJavascript("begin(" + offer + ", " + servers + ")", null);
+                            view.evaluateJavascript("begin(" + offer + ", " + servers + ", " + (session.video && session.camera) + ")", null);
                         }
                     });
                 });
@@ -602,7 +642,9 @@ final class PulseCalls {
             final Session session = this.session;
             handler.post(() -> {
                     if (PulseCalls.this.active == session && "https".equals(request.getOrigin().getScheme()) && PulseCalls.HOST.equals(request.getOrigin().getHost()) && PulseCalls.this.activity.checkSelfPermission("android.permission.RECORD_AUDIO") == 0) {
-                        request.grant(new String[]{"android.webkit.resource.AUDIO_CAPTURE"});
+                        boolean camera = session.video && PulseCalls.this.activity.checkSelfPermission("android.permission.CAMERA") == 0;
+                        request.grant(camera ? new String[]{"android.webkit.resource.AUDIO_CAPTURE", "android.webkit.resource.VIDEO_CAPTURE"}
+                                : new String[]{"android.webkit.resource.AUDIO_CAPTURE"});
                     } else {
                         request.deny();
                     }
@@ -644,11 +686,17 @@ final class PulseCalls {
                         this.session.connectedAt = SystemClock.elapsedRealtime();
                         this.session.dialog.setLabel(this.session.endButton, "Завершить");
                         this.session.dialog.setConnected();
+                        this.session.dialog.showVideo();
+                        PulseSounds.stopLoop();
+                        PulseSounds.connected(PulseCalls.this.activity);
                         PulseCalls.this.updateDuration(this.session);
                         return;
                     }
+                    if ("camera-off".equals(state)) {
+                        PulseCalls.this.toast("Камера недоступна — звоним только голосом");
+                    }
                     if ("failed".equals(state)) {
-                        PulseCalls.this.fail(this.session, "Не удалось соединиться. Проверьте, что оба телефона в одной сети Wi‑Fi");
+                        PulseCalls.this.fail(this.session, "Не удалось соединиться. Проверьте интернет и попробуйте ещё раз");
                     }
 
             });
@@ -761,6 +809,10 @@ final class PulseCalls {
         }
         this.active = null;
         stopRingtone(session);
+        PulseSounds.stopLoop();
+        if (session.connectedAt > 0) {
+            PulseSounds.ended(this.activity);
+        }
         if (this.permissionTarget == session) {
             this.permissionTarget = null;
         }

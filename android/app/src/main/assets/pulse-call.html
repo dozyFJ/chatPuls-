@@ -1,25 +1,61 @@
 <!doctype html>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; media-src blob:">
-<audio id="remote" autoplay></audio>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:">
+<style>
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body.video { background: #000; }
+#remote { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; visibility: hidden; }
+body.video.live #remote { visibility: visible; }
+#local { position: fixed; right: 14px; top: 96px; width: 30vw; max-width: 150px; aspect-ratio: 3 / 4; object-fit: cover;
+         border-radius: 18px; background: #111; box-shadow: 0 6px 18px rgba(0,0,0,.45); display: none; }
+body.video #local { display: block; }
+body.video.local-off #local { display: none; }
+#local.mirror { transform: scaleX(-1); }
+</style>
+<video id="remote" autoplay playsinline></video>
+<video id="local" class="mirror" autoplay playsinline muted></video>
 <script>
 "use strict";
 let connection;
-let microphone;
+let media;
+let wantVideo = false;
+let front = true;
 const remote = document.getElementById("remote");
+const local = document.getElementById("local");
 
-async function setup(ice) {
+// Эхо, писк и шум: аппаратное/программное эхоподавление, шумоподавление и автоусиление браузера.
+const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+
+function videoConstraints() {
+    return { facingMode: front ? "user" : "environment", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } };
+}
+
+async function setup(ice, video) {
+    wantVideo = !!video;
+    if (wantVideo) document.body.classList.add("video");
     connection = new RTCPeerConnection({ iceServers: ice || [] });
     connection.ontrack = event => {
-        remote.srcObject = event.streams[0];
+        if (!remote.srcObject) remote.srcObject = event.streams[0] || new MediaStream([event.track]);
+        if (event.track.kind === "video") document.body.classList.add("video", "live");
         remote.play().catch(() => PulseCall.event("failed"));
     };
     connection.onconnectionstatechange = () => {
         if (connection.connectionState === "connected") PulseCall.event("connected");
         if (connection.connectionState === "failed") PulseCall.event("failed");
     };
-    microphone = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    for (const track of microphone.getAudioTracks()) connection.addTrack(track, microphone);
+    try {
+        media = await navigator.mediaDevices.getUserMedia({ audio: AUDIO, video: wantVideo ? videoConstraints() : false });
+    } catch (error) {
+        if (!wantVideo) throw error;
+        // Камера недоступна — звоним только голосом.
+        wantVideo = false;
+        document.body.classList.remove("video");
+        media = await navigator.mediaDevices.getUserMedia({ audio: AUDIO, video: false });
+        PulseCall.event("camera-off");
+    }
+    for (const track of media.getTracks()) connection.addTrack(track, media);
+    if (wantVideo) local.srcObject = new MediaStream(media.getVideoTracks());
 }
 
 async function gather(description) {
@@ -40,11 +76,11 @@ async function gather(description) {
     return connection.localDescription.sdp;
 }
 
-async function begin(offer, ice) {
+async function begin(offer, ice, video) {
     try {
-        await setup(ice);
+        await setup(ice, video);
         if (offer) await connection.setRemoteDescription({ type: "offer", sdp: offer });
-        const description = offer ? await connection.createAnswer() : await connection.createOffer();
+        const description = offer ? await connection.createAnswer() : await connection.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: !!video });
         PulseCall.description(await gather(description));
     } catch (_) {
         PulseCall.event("failed");
@@ -60,6 +96,29 @@ async function acceptAnswer(sdp) {
 }
 
 function mute(muted) {
-    if (microphone) for (const track of microphone.getAudioTracks()) track.enabled = !muted;
+    if (media) for (const track of media.getAudioTracks()) track.enabled = !muted;
+}
+
+function setCamera(on) {
+    if (!media) return;
+    for (const track of media.getVideoTracks()) track.enabled = on;
+    document.body.classList.toggle("local-off", !on);
+}
+
+async function switchCamera() {
+    if (!media || !wantVideo) return;
+    front = !front;
+    try {
+        const fresh = await navigator.mediaDevices.getUserMedia({ video: videoConstraints() });
+        const track = fresh.getVideoTracks()[0];
+        const sender = connection.getSenders().find(s => s.track && s.track.kind === "video");
+        if (sender) await sender.replaceTrack(track);
+        for (const old of media.getVideoTracks()) { media.removeTrack(old); old.stop(); }
+        media.addTrack(track);
+        local.srcObject = new MediaStream([track]);
+        local.classList.toggle("mirror", front);
+    } catch (_) {
+        front = !front;
+    }
 }
 </script>

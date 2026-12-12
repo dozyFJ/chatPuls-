@@ -124,6 +124,7 @@ public final class MainActivity extends Activity {
     private int allChatsTab;
     private AlphabetRail alphabetRail;
     private TextView audioCallButton;
+    private TextView videoCallButton;
     private TextView authStatus;
     private int authenticationGeneration;
     private boolean awaitingInstallPermission;
@@ -471,6 +472,7 @@ public final class MainActivity extends Activity {
         this.updates.bind(this.updateListener);
         this.updates.checkIfNeeded();
         ChatWatchService.appVisible = true;
+        PulseSounds.preload(this);
         ChatWatchService.startIfWanted(this); // уведомления в фоне, когда приложение закрыто
         if (this.peer != null) {
             ChatWatchService.clear(this, this.peer);
@@ -1290,6 +1292,18 @@ public final class MainActivity extends Activity {
 
         });
         headingRow.addView(this.audioCallButton, new LinearLayout.LayoutParams(dp(40.0f), dp(40.0f)));
+        this.videoCallButton = text("", 12, headerInk(), true);
+        this.videoCallButton.setGravity(Gravity.CENTER);
+        iconOnly(this.videoCallButton, R.drawable.ic_video_call, 22, headerInk());
+        this.videoCallButton.setBackground(headerRipple());
+        this.videoCallButton.setContentDescription("Видеозвонок");
+        this.videoCallButton.setFocusable(true);
+        this.videoCallButton.setOnClickListener(v -> {
+            if (this.peer != null) {
+                this.calls.call(this.peer, true);
+            }
+        });
+        headingRow.addView(this.videoCallButton, new LinearLayout.LayoutParams(dp(40.0f), dp(40.0f)));
         this.chatMenuButton = new ImageView(this);
         this.chatMenuButton.setImageResource(R.drawable.ic_more_horiz);
         this.chatMenuButton.setImageTintList(ColorStateList.valueOf(headerInk()));
@@ -8227,7 +8241,7 @@ public final class MainActivity extends Activity {
         LinearLayout quick = new LinearLayout(this);
         quick.setGravity(Gravity.CENTER);
         quick.setPadding(dp(14.0f), 0, dp(14.0f), 0);
-        Object[][] actions = {{"Написать", R.drawable.ic_send}, {"Позвонить", R.drawable.ic_audio_call}, {"Профиль", R.drawable.ic_person}};
+        Object[][] actions = {{"Написать", R.drawable.ic_send}, {"Позвонить", R.drawable.ic_audio_call}, {"Видео", R.drawable.ic_video_call}, {"Профиль", R.drawable.ic_person}};
         for (Object[] action : actions) {
             final String label = (String) action[0];
             LinearLayout cell = column();
@@ -8249,6 +8263,8 @@ public final class MainActivity extends Activity {
                 closePeerPanel();
                 if (label.equals("Позвонить")) {
                     this.calls.call(name);
+                } else if (label.equals("Видео")) {
+                    this.calls.call(name, true);
                 } else if (label.equals("Профиль")) {
                     openPeerProfile();
                 }
@@ -8705,6 +8721,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             this.store.queue(owner(), user(), this.peer, value, !onlineAccount());
+            PulseSounds.sent(this);
             this.messageInput.setText("");
             refreshMessages();
             this.scroll.post(() -> this.scroll.fullScroll(130));
@@ -8830,6 +8847,7 @@ public final class MainActivity extends Activity {
                 throw new IOException();
             }
             this.store.queue(owner(), user(), this.peer, "Голосовое сообщение", !onlineAccount(), audio);
+            PulseSounds.sent(this);
             refreshMessages();
             this.scroll.post(this::scrollToBottom);
             sync();
@@ -9681,6 +9699,8 @@ public final class MainActivity extends Activity {
     }
 
     private boolean devOpen;
+    /** Звук входящих — только для сообщений новее запуска (первая синхронизация после входа не звенит). */
+    private final long soundSince = System.currentTimeMillis();
 
     private void showAccountSettings() {
         LinearLayout card = newCard();
@@ -10319,6 +10339,7 @@ public final class MainActivity extends Activity {
         this.headerBack.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.headerAction.setVisibility(View.GONE); // синхронизация идёт сама
         this.audioCallButton.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
+        this.videoCallButton.setVisibility(this.peer != null ? View.VISIBLE : View.GONE);
         this.chatMenuButton.setVisibility(this.peer == null ? View.GONE : View.VISIBLE);
         if (this.peer != null) {
             setTitle(this.peer);
@@ -10369,6 +10390,7 @@ public final class MainActivity extends Activity {
         this.worker.execute(() -> {
             String result = "Подключено";
             boolean changed = false;
+            boolean heard = false;
             try {
                 PulseApi api = new PulseApi(base, token);
                 // Сквозное шифрование: свой публичный ключ — на сервер, сообщения — зашифрованы для собеседника.
@@ -10420,6 +10442,11 @@ public final class MainActivity extends Activity {
                     for (ChatStore.Message message : incoming.messages()) {
                         applyControl(currentOwner, message);
                     }
+                    for (ChatStore.Message message : incoming.messages()) {
+                        if (!message.from().equals(currentUser) && !ChatStore.isControl(message.text()) && message.time() > this.soundSince) {
+                            heard = true; // новое входящее — фирменный звук (только пока приложение на экране)
+                        }
+                    }
                     this.store.received(currentOwner, currentUser, incoming.messages());
                     changed = true;
                     if (this.store.cursor(currentOwner) <= before) {
@@ -10435,6 +10462,9 @@ public final class MainActivity extends Activity {
             }
             final String finalResult = result;
             final boolean finalChanged = changed;
+            if (heard && ChatWatchService.appVisible) {
+                this.handler.post(() -> PulseSounds.message(this));
+            }
             this.handler.post(() -> applySyncResult(currentOwner, finalResult, finalChanged));
 
         });

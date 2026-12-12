@@ -462,6 +462,10 @@ test('voice messages and call signalling on the Node server', async () => {
     const ringing = (await request(base, '/v1/calls', { token: bob })).body.calls;
     assert.equal(ringing[0].offer, 'v=0 offer');
     assert.equal((await request(base, '/v1/calls', { method: 'POST', token: alice, data: { id, action: 'answer', sdp: 'v=0 a' } })).status, 400); // ответить может только вызываемый
+    // видео-SDP длиннее 16 КБ тоже проходит
+    const bigId = randomUUID();
+    const big = await request(base, '/v1/calls', { method: 'POST', token: alice, data: { id: bigId, action: 'offer', to: 'carl', sdp: 'v=0 ' + 'a=x\r\n'.repeat(4000) } });
+    assert.equal(big.status, 404); // carl нет — но тело и SDP приняты, ответ не 400
     const answered = await request(base, '/v1/calls', { method: 'POST', token: bob, data: { id, action: 'answer', sdp: 'v=0 answer' } });
     assert.equal(answered.body.state, 'answered');
     assert.equal((await request(base, '/v1/calls', { token: alice })).body.calls[0].answer, 'v=0 answer');
