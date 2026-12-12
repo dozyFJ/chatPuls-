@@ -568,6 +568,10 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (this.authGate != null) {
+            super.onBackPressed(); // на экране входа «Назад» просто сворачивает приложение
+            return;
+        }
         if (this.peerPanel != null) {
             closePeerPanel();
             return;
@@ -629,6 +633,154 @@ public final class MainActivity extends Activity {
             return;
         }
         hideFeedDrawer();
+    }
+
+    // ---- Экран входа/регистрации: без аккаунта на сервере приложение дальше не пускает ----
+    private FrameLayout authGate;
+    private TextView gateStatus;
+    private boolean gateRegister = true;
+
+    private void syncAuthGate() {
+        if (this.shellRoot == null) {
+            return;
+        }
+        if (!onlineAccount() && this.authGate == null) {
+            showAuthGate();
+        } else if (onlineAccount() && this.authGate != null) {
+            final FrameLayout gate = this.authGate;
+            this.authGate = null;
+            this.gateStatus = null;
+            gate.animate().alpha(0f).setDuration(220L).withEndAction(() -> {
+                if (gate.getParent() instanceof FrameLayout) {
+                    ((FrameLayout) gate.getParent()).removeView(gate);
+                }
+            }).start();
+        }
+    }
+
+    private void showAuthGate() {
+        final FrameLayout gate = new FrameLayout(this);
+        gate.setClickable(true);
+        gate.setFocusable(true);
+        gate.setElevation(dp(40.0f));
+        gate.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{primaryContainer(), Palette.mix(primaryContainer(), surfaceColor(), 0.6f), surfaceColor()}));
+        ScrollView scroller = new ScrollView(this);
+        scroller.setFillViewport(true);
+        gate.addView(scroller, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout page = column();
+        page.setGravity(Gravity.CENTER_HORIZONTAL);
+        page.setPadding(dp(24.0f), dp(56.0f), dp(24.0f), dp(28.0f));
+        scroller.addView(page, new FrameLayout.LayoutParams(-1, -2));
+        // Знак chatPuls: круг акцента с пульсом.
+        FrameLayout mark = new FrameLayout(this);
+        mark.setBackground(surface(accent(), 40, 0));
+        mark.setElevation(dp(6.0f));
+        ImageView pulse = new ImageView(this);
+        pulse.setImageResource(R.drawable.ic_pulse_mark);
+        pulse.setImageTintList(ColorStateList.valueOf(onAccent() == 0xFFFFFFFF ? 0xFFFFFFFF : onAccent()));
+        mark.addView(pulse, new FrameLayout.LayoutParams(dp(44.0f), dp(44.0f), Gravity.CENTER));
+        page.addView(mark, new LinearLayout.LayoutParams(dp(88.0f), dp(88.0f)));
+        mark.setScaleX(0.6f);
+        mark.setScaleY(0.6f);
+        mark.setAlpha(0f);
+        mark.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(420L).setInterpolator(new android.view.animation.OvershootInterpolator(1.6f)).start();
+        TextView brand = text("chatPuls", 34, ink(), true);
+        brand.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
+        brand.setPadding(0, dp(16.0f), 0, 0);
+        page.addView(brand);
+        TextView tagline = text("Мессенджер со сквозным шифрованием.\nЧаты, звонки и сообщества — через мобильный интернет и Wi-Fi.", 14, muted(), false);
+        tagline.setGravity(Gravity.CENTER);
+        tagline.setPadding(0, dp(6.0f), 0, dp(26.0f));
+        page.addView(tagline);
+        // Карточка формы.
+        LinearLayout card = column();
+        card.setPadding(dp(18.0f), dp(16.0f), dp(18.0f), dp(18.0f));
+        card.setBackground(surface(containerLow(), 28, 0));
+        card.setElevation(dp(2.0f));
+        page.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout modes = new LinearLayout(this);
+        modes.setPadding(dp(4.0f), dp(4.0f), dp(4.0f), dp(4.0f));
+        modes.setBackground(surface(containerHigh(), 22, 0));
+        final TextView registerTab = text("Регистрация", 15, ink(), true);
+        final TextView loginTab = text("Вход", 15, ink(), true);
+        for (TextView tab : new TextView[]{registerTab, loginTab}) {
+            tab.setGravity(Gravity.CENTER);
+            modes.addView(tab, new LinearLayout.LayoutParams(0, dp(40.0f), 1.0f));
+        }
+        card.addView(modes, new LinearLayout.LayoutParams(-1, -2));
+        final EditText server = field("Адрес сервера", 17);
+        String draft = this.preferences.getString("serverDraft", "");
+        server.setText(draft.startsWith("https://") ? draft : DEFAULT_SERVER);
+        server.setVisibility(View.GONE);
+        card.addView(server);
+        final EditText username = field("chatId — латиница, цифры, _", 524289);
+        username.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
+        LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(-1, -2);
+        fieldParams.topMargin = dp(14.0f);
+        card.addView(username, fieldParams);
+        final EditText password = field("Пароль — минимум 10 символов", 129);
+        password.setFilters(new InputFilter[]{new InputFilter.LengthFilter(128)});
+        card.addView(password, new LinearLayout.LayoutParams(-1, -2));
+        final EditText repeat = field("Повторите пароль", 129);
+        repeat.setFilters(new InputFilter[]{new InputFilter.LengthFilter(128)});
+        card.addView(repeat, new LinearLayout.LayoutParams(-1, -2));
+        final Button go = button("Создать аккаунт", true);
+        LinearLayout.LayoutParams goParams = new LinearLayout.LayoutParams(-1, dp(52.0f));
+        goParams.topMargin = dp(14.0f);
+        card.addView(go, goParams);
+        final Button hidden = new Button(this); // второй кнопкой authenticate() блокирует повторные нажатия
+        this.gateStatus = text("", 13, muted(), false);
+        this.gateStatus.setGravity(Gravity.CENTER);
+        this.gateStatus.setPadding(0, dp(10.0f), 0, 0);
+        this.gateStatus.setAccessibilityLiveRegion(1);
+        this.gateStatus.setVisibility(View.INVISIBLE);
+        card.addView(this.gateStatus, new LinearLayout.LayoutParams(-1, -2));
+        final Runnable applyMode = () -> {
+            boolean reg = this.gateRegister;
+            registerTab.setTextColor(reg ? onAccent() : muted());
+            registerTab.setBackground(reg ? accentPill(18) : null);
+            loginTab.setTextColor(!reg ? onAccent() : muted());
+            loginTab.setBackground(!reg ? accentPill(18) : null);
+            repeat.setVisibility(reg ? View.VISIBLE : View.GONE);
+            go.setText(reg ? "Создать аккаунт" : "Войти");
+            this.connectionStatus = "";
+            updateStatus();
+        };
+        registerTab.setOnClickListener(v -> {
+            this.gateRegister = true;
+            applyMode.run();
+        });
+        loginTab.setOnClickListener(v -> {
+            this.gateRegister = false;
+            applyMode.run();
+        });
+        applyMode.run();
+        go.setOnClickListener(v -> {
+            if (this.gateRegister && !password.getText().toString().equals(repeat.getText().toString())) {
+                repeat.setError("Пароли не совпадают");
+                return;
+            }
+            authenticate(server, username, password, this.gateRegister, go, hidden);
+        });
+        TextView serverLine = text("Сервер: " + server.getText().toString().replace("https://", "") + " · изменить", 12, muted(), false);
+        serverLine.setGravity(Gravity.CENTER);
+        serverLine.setPadding(0, dp(18.0f), 0, 0);
+        serverLine.setOnClickListener(v -> {
+            server.setVisibility(server.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            if (server.getVisibility() == View.VISIBLE) {
+                server.requestFocus();
+            }
+        });
+        page.addView(serverLine);
+        TextView privacy = text("Сообщения шифруются на телефоне — сервер их не читает.", 12, muted(), false);
+        privacy.setGravity(Gravity.CENTER);
+        privacy.setPadding(0, dp(6.0f), 0, 0);
+        page.addView(privacy);
+        this.authGate = gate;
+        this.shellRoot.addView(gate, new FrameLayout.LayoutParams(-1, -1));
+        gate.setAlpha(0f);
+        gate.animate().alpha(1f).setDuration(200L).start();
     }
 
     private boolean onlineAccount() {
@@ -1538,6 +1690,7 @@ public final class MainActivity extends Activity {
     }
 
     private void render() {
+        syncAuthGate();
         this.socialGeneration++;
         applySectionPattern();
         if (this.page != 6 || this.peer != null) {
@@ -4362,7 +4515,7 @@ public final class MainActivity extends Activity {
 
     /** Тестовый контент в Ленте (Настройки → Приложение). Нужен, чтобы посмотреть, как выглядит лента. */
     private boolean demoFeed() {
-        return this.preferences.getBoolean("demoFeed", true);
+        return this.preferences.getBoolean("demoFeed", false);
     }
 
     /** Одна плашка вместо пометок «· тест» в заголовках: нажатие — выключить в настройках. */
@@ -10360,6 +10513,10 @@ public final class MainActivity extends Activity {
                 str = "личный чат · шифрование";
             }
             textView.setText(str);
+        }
+        if (this.gateStatus != null) {
+            this.gateStatus.setText(this.connectionStatus);
+            this.gateStatus.setVisibility(this.connectionStatus.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         }
         if (this.authStatus != null) {
             this.authStatus.setText(this.connectionStatus);
