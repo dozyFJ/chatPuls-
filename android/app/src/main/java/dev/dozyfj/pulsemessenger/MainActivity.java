@@ -9627,6 +9627,18 @@ public final class MainActivity extends Activity {
             this.preferences.edit().putBoolean("pastel", checked).apply();
             recreate();
         });
+        Switch sounds = new Switch(this);
+        sounds.setText("Звуки в приложении");
+        sounds.setTextColor(ink());
+        sounds.setPadding(0, dp(12.0f), 0, dp(12.0f));
+        sounds.setChecked(PulseSounds.enabled(this));
+        card.addView(sounds);
+        sounds.setOnCheckedChangeListener((v, checked) -> {
+            this.preferences.edit().putBoolean("appSounds", checked).apply();
+            if (checked) {
+                PulseSounds.message(this); // сразу слышно, как звучит
+            }
+        });
         Switch bgNotify = new Switch(this);
         bgNotify.setText("Уведомления, когда chatPuls закрыт");
         bgNotify.setTextColor(ink());

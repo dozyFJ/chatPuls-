@@ -43,6 +43,9 @@ final class CallScreen {
     private View halo;
     private View kindRow;
     private boolean video;
+    private View topSpacer;
+    private TextView titleView;
+    private TextView idView;
 
     // Цвета текущей темы приложения (тёмные тона палитры): accent, onAccent, accentPill, primaryContainer, … containerHigh.
     // Задаёт MainActivity через useTheme(); по умолчанию — «Океан».
@@ -106,7 +109,8 @@ final class CallScreen {
         root.addView(this.screen, new android.widget.FrameLayout.LayoutParams(-1, -1));
         this.header = label("🔒 chatPuls · аудиозвонок", 14, 0xCCFFFFFF, true);
         this.screen.addView(this.header, new LinearLayout.LayoutParams(-1, -2));
-        this.screen.addView(new View(activity), new LinearLayout.LayoutParams(1, 0, 0.55f));
+        this.topSpacer = new View(activity);
+        this.screen.addView(this.topSpacer, new LinearLayout.LayoutParams(1, 0, 0.55f));
         // Большое фото с пульсирующими кольцами.
         android.widget.FrameLayout halo = new android.widget.FrameLayout(activity);
         this.rings = new RingPulse(activity);
@@ -132,12 +136,14 @@ final class CallScreen {
         this.screen.addView(halo, new LinearLayout.LayoutParams(dp(250), dp(250)));
         this.halo = halo;
         TextView title = label(name, 30, -1, true);
+        this.titleView = title;
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
         titleParams.topMargin = dp(4);
         this.screen.addView(title, titleParams);
-        this.screen.addView(label(name.equals("?") ? "—" : "@" + name, 15, 0xCCFFFFFF, false), new LinearLayout.LayoutParams(-1, -2));
+        this.idView = label(name.equals("?") ? "—" : "@" + name, 15, 0xCCFFFFFF, false);
+        this.screen.addView(this.idView, new LinearLayout.LayoutParams(-1, -2));
         this.status = label(str2, 16, 0xFFFFFFFF, true);
         this.status.setAccessibilityLiveRegion(1);
         this.status.setPadding(dp(16), dp(6), dp(16), dp(6));
@@ -469,8 +475,14 @@ final class CallScreen {
         if (this.backdrop != null) {
             this.backdrop.setVisibility(View.GONE);
         }
-        this.halo.setVisibility(View.INVISIBLE);
+        // Лицо собеседника не закрываем: имя и статус — наверх, под шапку, мельче и с тенью; фото, кольца, @chatId и волна прячутся.
+        this.halo.setVisibility(View.GONE);
         this.kindRow.setVisibility(View.GONE);
+        this.idView.setVisibility(View.GONE);
+        this.topSpacer.setLayoutParams(new LinearLayout.LayoutParams(1, dp(6)));
+        this.titleView.setTextSize(20);
+        this.titleView.setShadowLayer(dp(4), 0, dp(1), 0xCC000000);
+        this.header.setShadowLayer(dp(4), 0, dp(1), 0xCC000000);
     }
 
     boolean isVideo() {

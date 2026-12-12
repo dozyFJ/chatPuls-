@@ -9,7 +9,9 @@ import android.media.SoundPool;
 /**
  * Фирменные звуки chatPuls (res/raw/cp_*.ogg, синтезированы для chatPuls): мелодия входящего звонка,
  * гудок ожидания ответа, «отправлено», «новое сообщение», «соединились», «звонок завершён».
- * В беззвучном и вибро-режиме короткие звуки и мелодия звонка не играют.
+ * Звуки внутри приложения (отправлено, новое сообщение, соединились, завершён) идут по громкости медиа — их слышно и
+ * в беззвучном режиме звонка, а выключаются в Настройки → «Звуки в приложении» (pref {@code appSounds}).
+ * Мелодия входящего звонка, как у обычного звонка, молчит в беззвучном и вибро-режиме.
  */
 final class PulseSounds {
     private static SoundPool pool;
@@ -33,7 +35,7 @@ final class PulseSounds {
         }
         Context app = context.getApplicationContext();
         pool = new SoundPool.Builder().setMaxStreams(3).setAudioAttributes(new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
         send = pool.load(app, R.raw.cp_send, 1);
         message = pool.load(app, R.raw.cp_message, 1);
@@ -49,9 +51,13 @@ final class PulseSounds {
         }
     }
 
+    static boolean enabled(Context context) {
+        return context.getSharedPreferences("pulse", Context.MODE_PRIVATE).getBoolean("appSounds", true);
+    }
+
     private static void play(Context context, int which, float volume) {
         try {
-            if (!audible(context)) {
+            if (!enabled(context)) {
                 return;
             }
             ensurePool(context);
@@ -61,27 +67,19 @@ final class PulseSounds {
     }
 
     static void sent(Context context) {
-        play(context, send, 0.5f);
+        play(context, send, 0.35f);
     }
 
     static void message(Context context) {
-        play(context, message, 0.8f);
+        play(context, message, 0.5f);
     }
 
     static void connected(Context context) {
-        try {
-            ensurePool(context);
-            pool.play(connect, 0.6f, 0.6f, 1, 0, 1.0f); // слышно и в вибро-режиме: это уже идущий разговор
-        } catch (RuntimeException ignored) {
-        }
+        play(context, connect, 0.4f);
     }
 
     static void ended(Context context) {
-        try {
-            ensurePool(context);
-            pool.play(end, 0.6f, 0.6f, 1, 0, 1.0f);
-        } catch (RuntimeException ignored) {
-        }
+        play(context, end, 0.4f);
     }
 
     /** Мелодия входящего звонка (по кругу). false — не заиграла (беззвучный режим или ошибка). */
@@ -89,12 +87,14 @@ final class PulseSounds {
         if (!audible(context)) {
             return false;
         }
-        return startLoop(context, R.raw.cp_ringtone, AudioAttributes.USAGE_NOTIFICATION_RINGTONE, 1.0f);
+        return startLoop(context, R.raw.cp_ringtone, AudioAttributes.USAGE_NOTIFICATION_RINGTONE, 0.7f);
     }
 
     /** Гудок ожидания ответа у звонящего (по кругу, в динамик разговора). */
     static synchronized void ringback(Context context) {
-        startLoop(context, R.raw.cp_ringback, AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING, 0.7f);
+        if (enabled(context)) {
+            startLoop(context, R.raw.cp_ringback, AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING, 0.5f);
+        }
     }
 
     private static boolean startLoop(Context context, int res, int usage, float volume) {
