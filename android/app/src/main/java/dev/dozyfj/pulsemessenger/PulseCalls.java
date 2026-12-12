@@ -568,7 +568,22 @@ final class PulseCalls {
                 if (PulseCalls.this.active != session || !PulseCalls.DOCUMENT.equals(url)) {
                     return;
                 }
-                view.evaluateJavascript("begin(" + JSONObject.quote(session.offer == null ? "" : session.offer) + ")", null);
+                // Сначала берём ICE-серверы (STUN/TURN) у сервера chatPuls, иначе через мобильный интернет звонок не пробьётся.
+                final String offer = JSONObject.quote(session.offer == null ? "" : session.offer);
+                PulseCalls.this.network.execute(() -> {
+                    String ice = "[{\"urls\":[\"stun:stun.l.google.com:19302\"]}]";
+                    try {
+                        ice = new PulseApi(session.account.server, session.account.token).request("/v1/turn", null).getJSONArray("iceServers").toString();
+                    } catch (Exception ignored) {
+                        // старый сервер без /v1/turn — хватит публичного STUN
+                    }
+                    final String servers = ice;
+                    PulseCalls.this.main.post(() -> {
+                        if (PulseCalls.this.active == session && session.web != null) {
+                            view.evaluateJavascript("begin(" + offer + ", " + servers + ")", null);
+                        }
+                    });
+                });
             }
         });
         web.loadUrl(DOCUMENT);

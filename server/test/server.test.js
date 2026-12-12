@@ -439,3 +439,56 @@ test('community custom channels: owner creates, private needs password', async (
     await f.cleanup();
   }
 });
+
+test('voice messages and call signalling on the Node server', async () => {
+  const f = await fixture();
+  const base = await f.start();
+  try {
+    const register = username => request(base, '/v1/register', { method: 'POST', data: { username, password: 'password-123' } });
+    const alice = (await register('alice')).body.token;
+    const bob = (await register('bob')).body.token;
+    const audio = Buffer.from('fake-ogg-audio-bytes-1234').toString('base64'); // 24 байта → 32 символа без «=»
+    const voice = { id: randomUUID(), to: 'bob', text: 'Голосовое сообщение', audio };
+    const sent = await request(base, '/v1/voice', { method: 'POST', token: alice, data: voice });
+    assert.equal(sent.status, 200);
+    assert.equal(sent.body.audio, audio);
+    assert.equal((await request(base, '/v1/voice', { method: 'POST', token: alice, data: { ...voice, id: randomUUID(), audio: 'not base64!' } })).status, 400);
+    const inbox = (await request(base, '/v1/messages?after=0', { token: bob })).body.messages;
+    assert.equal(inbox[0].audio, audio);
+    const id = randomUUID();
+    const offer = await request(base, '/v1/calls', { method: 'POST', token: alice, data: { id, action: 'offer', to: 'bob', sdp: 'v=0 offer' } });
+    assert.equal(offer.body.state, 'ringing');
+    assert.equal((await request(base, '/v1/calls', { method: 'POST', token: alice, data: { id: randomUUID(), action: 'offer', to: 'bob', sdp: 'v=0 x' } })).status, 409);
+    const ringing = (await request(base, '/v1/calls', { token: bob })).body.calls;
+    assert.equal(ringing[0].offer, 'v=0 offer');
+    assert.equal((await request(base, '/v1/calls', { method: 'POST', token: alice, data: { id, action: 'answer', sdp: 'v=0 a' } })).status, 400); // ответить может только вызываемый
+    const answered = await request(base, '/v1/calls', { method: 'POST', token: bob, data: { id, action: 'answer', sdp: 'v=0 answer' } });
+    assert.equal(answered.body.state, 'answered');
+    assert.equal((await request(base, '/v1/calls', { token: alice })).body.calls[0].answer, 'v=0 answer');
+    const ended = await request(base, '/v1/calls', { method: 'POST', token: alice, data: { id, action: 'end' } });
+    assert.equal(ended.body.state, 'ended');
+    assert.equal((await request(base, '/v1/calls', { method: 'POST', token: alice, data: { id: randomUUID(), action: 'offer', to: 'nobody', sdp: 'v=0' } })).status, 404);
+  } finally {
+    await f.stop();
+    await f.cleanup();
+  }
+});
+
+test('ICE servers: STUN always, TURN with time-limited credentials when configured', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'pulse-turn-'));
+  const server = await createServer({ file: join(directory, 'data.json'), turnSecret: 'secret', turnHost: 'turn.example' });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.equal((await request(base, '/v1/turn')).status, 401);
+    const token = (await request(base, '/v1/register', { method: 'POST', data: { username: 'alice', password: 'password-123' } })).body.token;
+    const ice = (await request(base, '/v1/turn', { token })).body.iceServers;
+    assert.ok(ice[0].urls.includes('turn:turn.example:3478?transport=udp'));
+    assert.match(ice[0].username, /^\d+:alice$/);
+    assert.ok(ice[0].credential.length > 10);
+    assert.ok(ice.some(s => s.urls.includes('stun:stun.l.google.com:19302')));
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  }
+});

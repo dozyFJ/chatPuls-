@@ -8,8 +8,8 @@ let connection;
 let microphone;
 const remote = document.getElementById("remote");
 
-async function setup() {
-    connection = new RTCPeerConnection({ iceServers: [] });
+async function setup(ice) {
+    connection = new RTCPeerConnection({ iceServers: ice || [] });
     connection.ontrack = event => {
         remote.srcObject = event.streams[0];
         remote.play().catch(() => PulseCall.event("failed"));
@@ -40,9 +40,9 @@ async function gather(description) {
     return connection.localDescription.sdp;
 }
 
-async function begin(offer) {
+async function begin(offer, ice) {
     try {
-        await setup();
+        await setup(ice);
         if (offer) await connection.setRemoteDescription({ type: "offer", sdp: offer });
         const description = offer ? await connection.createAnswer() : await connection.createOffer();
         PulseCall.description(await gather(description));

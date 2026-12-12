@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { randomBytes, createHash, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
+import { randomBytes, createHash, createHmac, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { readFile, rename, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -21,7 +21,7 @@ const reportReasons = 300;
  * adminToken — ключ для приложения chatPuls Admin. Если не передан, берётся сохранённый,
  * а при первом запуске создаётся новый и возвращается в server.createdAdminToken.
  */
-export async function createServer({ file, adminToken }) {
+export async function createServer({ file, adminToken, turnSecret = process.env.PULSE_TURN_SECRET || '', turnHost = process.env.PULSE_TURN_HOST || '' }) {
   let state;
   try { state = JSON.parse(await readFile(file, 'utf8')); }
   catch (error) {
@@ -111,6 +111,33 @@ export async function createServer({ file, adminToken }) {
     res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(JSON.stringify(body));
   }
+  // ---- Голосовые и звонки ----
+  const calls = new Map();
+  function validAudio(audio) {
+    if (typeof audio !== 'string' || !audio || audio.length > 96_000 || audio.length % 4 !== 0 || !base64Pattern.test(audio)) return '';
+    return Buffer.from(audio, 'base64').length > 0 ? audio : '';
+  }
+  const live = call => call.state === 'ringing' || call.state === 'answered';
+  function pruneCalls() {
+    const now = Date.now();
+    for (const call of calls.values()) {
+      if ((call.state === 'ringing' && now - call.changed > 60_000)
+          || (call.state === 'answered' && now - Math.min(call.callerSeen, call.calleeSeen) > 45_000)) {
+        call.state = 'ended';
+        call.changed = now;
+      }
+    }
+    for (const [id, call] of calls) if (!live(call) && now - call.changed > 20_000) calls.delete(id);
+    return now;
+  }
+  function callView(call) {
+    const out = { id: call.id, from: call.from, to: call.to, state: call.state };
+    if (call.state === 'ringing') out.offer = call.offer;
+    if (call.state === 'answered') out.answer = call.answer;
+    if (call.state === 'ended' && call.reason) out.reason = call.reason;
+    return out;
+  }
+
   async function body(req, limit = 16_384) {
     let size = 0;
     const chunks = [];
@@ -769,12 +796,14 @@ export async function createServer({ file, adminToken }) {
         });
         return result === 200 ? reply(res, 200, { ok: true }) : reply(res, result, { error: 'report rejected' });
       }
-      if (req.method === 'POST' && url.pathname === '/v1/messages') {
+      const voice = req.method === 'POST' && url.pathname === '/v1/voice';
+      if (req.method === 'POST' && (url.pathname === '/v1/messages' || voice)) {
         let input;
-        try { input = await body(req); } catch { return reply(res, 400, { error: 'invalid request' }); }
+        try { input = await body(req, voice ? 100_000 : 16_384); } catch { return reply(res, 400, { error: 'invalid request' }); }
         if (!input || typeof input !== 'object' || Array.isArray(input)) return reply(res, 400, { error: 'invalid request' });
         const to = normalized(input.to);
-        if (!validUser(to) || to === user || typeof input.id !== 'string' || !idPattern.test(input.id)
+        const audio = voice ? validAudio(input.audio) : '';
+        if ((voice && !audio) || !validUser(to) || to === user || typeof input.id !== 'string' || !idPattern.test(input.id)
             || typeof input.text !== 'string' || !input.text.trim()
             || input.text.length > (input.text.startsWith('e2e1:') ? 12000 : 2000))
           return reply(res, 400, { error: 'invalid message' });
@@ -782,13 +811,73 @@ export async function createServer({ file, adminToken }) {
           if (!Object.hasOwn(next.users, to)) return { code: 404, body: { error: 'recipient not found' } };
           if (Object.hasOwn(next.banned, to)) return { code: 404, body: { error: 'recipient not found' } };
           const existing = next.messages.find(m => m.from === user && m.id === input.id);
-          if (existing) return existing.to === to && existing.text === input.text
+          if (existing) return existing.to === to && existing.text === input.text && (existing.audio || '') === audio
             ? { code: 200, body: existing } : { code: 409, body: { error: 'message id already used' } };
           const message = { sequence: next.nextSequence++, id: input.id, from: user, to, text: input.text, time: Date.now() };
+          if (audio) message.audio = audio;
           next.messages.push(message);
           return { code: 200, body: message };
         });
         return reply(res, result.code, result.body);
+      }
+      // ICE-серверы для звонков: свой TURN (coturn на этом же VPS, временный логин на сутки) + публичный STUN.
+      // Без TURN звонок через мобильный интернет (CGNAT) часто не соединяется.
+      if (req.method === 'GET' && url.pathname === '/v1/turn') {
+        const iceServers = [{ urls: ['stun:stun.l.google.com:19302'] }];
+        if (turnSecret && turnHost) {
+          const username = `${Math.floor(Date.now() / 1000) + 86_400}:${user}`;
+          const credential = createHmac('sha1', turnSecret).update(username).digest('base64');
+          iceServers.unshift({ urls: [`stun:${turnHost}:3478`, `turn:${turnHost}:3478?transport=udp`, `turn:${turnHost}:3478?transport=tcp`], username, credential });
+        }
+        return reply(res, 200, { iceServers });
+      }
+      // Звонки: обмен WebRTC offer/answer, как CallSessions на телефоне. Только в памяти — звонок живёт минуты.
+      if (url.pathname === '/v1/calls') {
+        const now = pruneCalls();
+        if (req.method === 'GET') {
+          const items = [];
+          for (const call of calls.values()) {
+            if (call.from !== user && call.to !== user) continue;
+            if (call.from === user) call.callerSeen = now; else call.calleeSeen = now;
+            items.push(callView(call));
+          }
+          return reply(res, 200, { calls: items });
+        }
+        if (req.method !== 'POST') return reply(res, 404, { error: 'not found' });
+        const input = await json(req, res);
+        if (!input) return;
+        const id = typeof input.id === 'string' ? input.id : '';
+        if (!/^[a-f0-9-]{36}$/.test(id)) return reply(res, 400, { error: 'invalid call' });
+        const sdp = typeof input.sdp === 'string' && input.sdp.startsWith('v=0') && input.sdp.length <= 12000 ? input.sdp : null;
+        let call = calls.get(id);
+        if (input.action === 'offer') {
+          const to = normalized(input.to);
+          if (!validUser(to) || to === user || !sdp) return reply(res, 400, { error: 'invalid call' });
+          if (call && call.from === user && call.to === to && call.offer === sdp) return reply(res, 200, callView(call));
+          if (!Object.hasOwn(state.users, to) || Object.hasOwn(state.banned, to)) return reply(res, 404, { error: 'recipient not found' });
+          const busy = [...calls.values()].some(c => live(c) && [c.from, c.to].some(n => n === user || n === to));
+          if (call || busy || calls.size >= 512) return reply(res, 409, { error: 'busy' });
+          call = { id, from: user, to, offer: sdp, answer: '', reason: '', state: 'ringing', changed: now, callerSeen: now, calleeSeen: now };
+          calls.set(id, call);
+          return reply(res, 200, callView(call));
+        }
+        if (!call || (call.from !== user && call.to !== user)) return reply(res, 404, { error: 'call not found' });
+        if (input.action === 'answer' && call.to === user) {
+          if (!sdp) return reply(res, 400, { error: 'invalid call' });
+          if (call.state === 'answered' && call.answer === sdp) return reply(res, 200, callView(call));
+          if (call.state !== 'ringing') return reply(res, 409, { error: 'call not ringing' });
+          call.state = 'answered';
+          call.answer = sdp;
+          call.calleeSeen = now;
+        } else if (input.action === 'end') {
+          if (!live(call)) return reply(res, 200, callView(call));
+          if (input.reason === 'unavailable' || (input.reason === 'declined' && call.state === 'ringing' && call.to === user)) call.reason = input.reason;
+          call.state = 'ended';
+        } else {
+          return reply(res, 400, { error: 'invalid call' });
+        }
+        call.changed = now;
+        return reply(res, 200, callView(call));
       }
       return reply(res, 404, { error: 'not found' });
     } catch {

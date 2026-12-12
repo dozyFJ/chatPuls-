@@ -207,6 +207,9 @@ final class PhoneServer implements AutoCloseable {
                     result = new JSONObject().put("ok", true);
                 } else if (auth) {
                     result = this.store.authenticate(payload, path.equals("/v1/register"));
+                } else if (request[0].equals("GET") && path.equals("/v1/turn")) {
+                    // Своего TURN на телефоне нет — только публичный STUN (тот же ответ, что у Node без TURN).
+                    result = new JSONObject().put("iceServers", new org.json.JSONArray().put(new JSONObject().put("urls", new org.json.JSONArray().put("stun:stun.l.google.com:19302"))));
                 } else if (request[0].equals("GET") && path.equals("/v1/calls")) {
                     result = this.calls.fetch(user);
                 } else if (request[0].equals("POST") && path.equals("/v1/calls")) {

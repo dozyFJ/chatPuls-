@@ -84,6 +84,44 @@ EOF
 fi
 chmod 600 "$CONF/env"
 
+# TURN для звонков через мобильный интернет (coturn). Логины временные: их выдаёт сервер chatPuls (/v1/turn) по общему секрету.
+say "TURN для звонков (coturn)"
+apt-get install -y -qq coturn >/dev/null
+grep -q '^PULSE_TURN_SECRET=' "$CONF/env" || echo "PULSE_TURN_SECRET=$(openssl rand -hex 32)" >> "$CONF/env"
+sed -i '/^PULSE_TURN_HOST=/d' "$CONF/env"
+echo "PULSE_TURN_HOST=$DOMAIN" >> "$CONF/env"
+TURN_SECRET="$(grep '^PULSE_TURN_SECRET=' "$CONF/env" | cut -d= -f2)"
+PUBLIC_IP="$(curl -4 -fsS --max-time 10 https://api.ipify.org || true)"
+{
+  echo "listening-port=3478"
+  echo "fingerprint"
+  echo "use-auth-secret"
+  echo "static-auth-secret=$TURN_SECRET"
+  echo "realm=$DOMAIN"
+  [ -n "$PUBLIC_IP" ] && echo "external-ip=$PUBLIC_IP"
+  echo "min-port=49160"
+  echo "max-port=49999"
+  echo "no-cli"
+  echo "no-tls"
+  echo "no-dtls"
+  echo "no-multicast-peers"
+  echo "no-loopback-peers"
+  for range in 0.0.0.0-0.255.255.255 10.0.0.0-10.255.255.255 100.64.0.0-100.127.255.255 127.0.0.0-127.255.255.255 \
+               169.254.0.0-169.254.255.255 172.16.0.0-172.31.255.255 192.168.0.0-192.168.255.255; do
+    echo "denied-peer-ip=$range"
+  done
+  echo "user-quota=12"
+  echo "total-quota=300"
+  echo "stale-nonce=600"
+} > /etc/turnserver.conf
+chmod 640 /etc/turnserver.conf
+chgrp turnserver /etc/turnserver.conf 2>/dev/null || true
+if [ -f /etc/default/coturn ]; then
+  sed -i 's/^#\?TURNSERVER_ENABLED=.*/TURNSERVER_ENABLED=1/' /etc/default/coturn
+fi
+systemctl enable -q coturn
+systemctl restart coturn
+
 say "Служба chatpuls"
 cat > /etc/systemd/system/chatpuls.service <<EOF
 [Unit]
@@ -122,10 +160,13 @@ EOF
 systemctl enable -q caddy
 systemctl restart caddy
 
-say "Файрвол: SSH, 80, 443"
+say "Файрвол: SSH, 80, 443, TURN"
 ufw allow OpenSSH >/dev/null
 ufw allow 80/tcp >/dev/null
 ufw allow 443/tcp >/dev/null
+ufw allow 3478/udp >/dev/null
+ufw allow 3478/tcp >/dev/null
+ufw allow 49160:49999/udp >/dev/null
 ufw --force enable >/dev/null
 
 say "Проверка"
@@ -136,6 +177,7 @@ for _ in $(seq 1 30); do
   sleep 3
 done
 systemctl is-active -q chatpuls || die "служба не запустилась: journalctl -u chatpuls -n 50"
+systemctl is-active -q coturn || echo "Внимание: TURN (coturn) не запустился — звонки через мобильный интернет могут не соединяться: journalctl -u coturn -n 50"
 
 TOKEN="$(grep '^PULSE_ADMIN_TOKEN=' "$CONF/env" | cut -d= -f2)"
 echo

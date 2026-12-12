@@ -382,9 +382,7 @@ public final class MainActivity extends Activity {
         });
         this.updates = UpdateManager.get(this);
         this.phoneHost = PhoneHost.get(this);
-        if (PhoneHost.wanted(this) && this.phoneHost.phase() == PhoneHost.Phase.STOPPED) {
-            this.phoneHost.start(); // после OTA-обновления процесс был убит — поднимаем сервер снова
-        }
+        migrateToCloudServer();
         if (bundle != null) {
             boolean z = true;
             this.feedSection = bundle.getInt("feedSection", PROFILE_FEED);
@@ -9543,7 +9541,7 @@ public final class MainActivity extends Activity {
             TextView host = text(this.preferences.getString("server", ""), 13, muted(), false);
             host.setPadding(0, dp(6.0f), 0, dp(10.0f));
             card.addView(host);
-            Button local = button("Перейти в локальный режим", false);
+            Button local = button("Выйти из аккаунта", false);
             card.addView(local);
             local.setOnClickListener(v -> {
                 this.authenticationGeneration++;
@@ -9556,11 +9554,13 @@ public final class MainActivity extends Activity {
             });
             return;
         }
-        TextView hint = text("Локальные чаты доступны без сервера. Для переписки укажите интернет-сервер или ссылку с телефона в той же сети Wi-Fi. Затем войдите или создайте аккаунт.", 14, muted(), false);
+        TextView hint = text("Войдите или создайте аккаунт на сервере chatPuls — чаты и звонки работают через мобильный интернет и Wi-Fi.", 14, muted(), false);
         hint.setPadding(0, dp(4.0f), 0, dp(8.0f));
         card.addView(hint);
-        final EditText server = field("Адрес сервера или ссылка подключения", 17);
-        server.setText(this.preferences.getString("serverDraft", ""));
+        final EditText server = field("Адрес сервера", 17);
+        String draft = this.preferences.getString("serverDraft", "");
+        server.setText(draft.isEmpty() ? DEFAULT_SERVER : draft);
+        server.setVisibility(View.GONE); // адрес общего сервера подставлен; сменить — в «Подключение» → «Изменить адрес сервера»
         card.addView(server);
         final EditText username = field("chatId", 524289);
         username.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
@@ -9585,6 +9585,36 @@ public final class MainActivity extends Activity {
         register.setOnClickListener(v -> authenticate(server, username, password, true, login, register));
     }
 
+    /** Общий сервер chatPuls на VPS (Mirohost E-01): работает и через мобильный интернет, и через Wi-Fi. */
+    static final String DEFAULT_SERVER = "https://78-27-240-25.sslip.io";
+
+    /**
+     * С 0.19.0 локальный сервер на телефоне выключен: все работают через общий сервер на VPS.
+     * Один раз при запуске: сервер на телефоне останавливается, вход на локальный сервер сбрасывается
+     * (сессия сохраняется под своим адресом), поле адреса заполняется общим сервером.
+     */
+    private void migrateToCloudServer() {
+        SharedPreferences.Editor change = this.preferences.edit();
+        if (this.preferences.getString("cloudServer", "").isEmpty()) {
+            change.putString("cloudServer", DEFAULT_SERVER);
+        }
+        String draft = this.preferences.getString("serverDraft", "");
+        if (draft.isEmpty() || !draft.startsWith("https://") || draft.contains("#")) {
+            change.putString("serverDraft", DEFAULT_SERVER);
+        }
+        String current = this.preferences.getString("server", "");
+        boolean localServer = !current.isEmpty() && (!current.startsWith("https://") || current.contains("#sha256=") || current.equals(this.preferences.getString("localServer", "")));
+        if (localServer) {
+            String session = serverSessionKey(current);
+            change.putString(session + "user", this.preferences.getString("user", "")).putString(session + "token", this.preferences.getString("token", ""))
+                    .remove("server").remove("user").remove("token");
+        }
+        change.apply();
+        if (PhoneHost.wanted(this) || this.phoneHost.phase() == PhoneHost.Phase.RUNNING) {
+            this.phoneHost.stop();
+        }
+    }
+
     private void showServerSettings() {
         String active;
         final String cloud = this.preferences.getString("cloudServer", "");
@@ -9593,17 +9623,17 @@ public final class MainActivity extends Activity {
         LinearLayout overview = newCard();
         overview.addView(text("Текущее подключение", 19, ink(), true));
         if (current.isEmpty()) {
-            active = "Локальный режим · без сервера";
+            active = "Не подключено — войдите или создайте аккаунт";
         } else if (current.equals(cloud)) {
-            active = "chatPuls Cloud";
+            active = "Сервер chatPuls · " + cloud.replace("https://", "");
         } else {
             active = (current.equals(local) || current.equals(this.phoneHost.localUrl()) || current.contains("#sha256=")) ? "Локальный сервер" : "Свой сервер";
         }
         overview.addView(text(active, 15, muted(), false));
         LinearLayout cloudCard = newCard();
-        cloudCard.addView(text("chatPuls Cloud", 19, ink(), true));
+        cloudCard.addView(text("Сервер chatPuls", 19, ink(), true));
         cloudCard.addView(text(cloud.isEmpty() ? "Укажите HTTPS-адрес своего сервера (VPS)." : cloud, 14, muted(), false));
-        Button cloudConnect = button(cloud.isEmpty() ? "Настроить chatPuls Cloud" : "Выбрать chatPuls Cloud", false);
+        Button cloudConnect = button(cloud.isEmpty() ? "Указать сервер" : "Подключиться к этому серверу", false);
         cloudCard.addView(cloudConnect, new LinearLayout.LayoutParams(-1, -2));
         cloudConnect.setOnClickListener(v -> {
             if (!cloud.isEmpty()) {
@@ -9614,29 +9644,11 @@ public final class MainActivity extends Activity {
 
         });
         if (!cloud.isEmpty()) {
-            Button edit = button("Изменить адрес chatPuls Cloud", false);
+            Button edit = button("Изменить адрес сервера", false);
             cloudCard.addView(edit, new LinearLayout.LayoutParams(-1, -2));
             edit.setOnClickListener(v -> editServerAddress(true));
         }
-        LinearLayout localCard = newCard();
-        localCard.addView(text("Локальный сервер", 19, ink(), true));
-        localCard.addView(text(local.isEmpty() ? "Запустите сервер на телефоне или укажите ссылку другого устройства." : local, 14, muted(), false));
-        Button localLink = button(local.isEmpty() ? "Указать ссылку" : "Выбрать локальный сервер", false);
-        localCard.addView(localLink, new LinearLayout.LayoutParams(-1, -2));
-        localLink.setOnClickListener(v -> {
-            if (!local.isEmpty()) {
-                selectServer(local);
-            } else {
-                editServerAddress(false);
-            }
-
-        });
-        if (!local.isEmpty()) {
-            Button edit2 = button("Изменить локальную ссылку", false);
-            localCard.addView(edit2, new LinearLayout.LayoutParams(-1, -2));
-            edit2.setOnClickListener(v -> editServerAddress(false));
-        }
-        showPhoneHost();
+        // Локальный сервер и сервер на телефоне выключены с 0.19.0 (всё через общий сервер на VPS).
     }
 
     private void editServerAddress(final boolean cloud) {
@@ -9646,7 +9658,7 @@ public final class MainActivity extends Activity {
         LinearLayout form = column();
         form.setPadding(dp(20.0f), dp(8.0f), dp(20.0f), 0);
         form.addView(input);
-        final Sheet dialog = new SheetBuilder().setTitle(cloud ? "chatPuls Cloud" : "Локальный сервер").setView(form).setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).setPositiveButton("Подключиться", (DialogInterface.OnClickListener) null).create();
+        final Sheet dialog = new SheetBuilder().setTitle(cloud ? "Сервер chatPuls" : "Локальный сервер").setView(form).setNegativeButton("Отмена", (DialogInterface.OnClickListener) null).setPositiveButton("Подключиться", (DialogInterface.OnClickListener) null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(-1).setOnClickListener(v -> {
             try {
                 String address = PulseApi.normalizeUrl(input.getText().toString());
@@ -9657,7 +9669,7 @@ public final class MainActivity extends Activity {
                 dialog.dismiss();
                 selectServer(address);
             } catch (Exception e) {
-                input.setError(cloud ? "Укажите HTTPS-адрес chatPuls Cloud" : "Укажите полную ссылку подключения");
+                input.setError(cloud ? "Укажите HTTPS-адрес сервера chatPuls" : "Укажите полную ссылку подключения");
             }
 
         }));
@@ -10339,7 +10351,7 @@ public final class MainActivity extends Activity {
         if (this.peer != null) {
             TextView textView = this.status;
             if (this.connectionStatus.isEmpty()) {
-                str = onlineAccount() ? "Ожидание сети" : "Локальный режим";
+                str = onlineAccount() ? "Ожидание сети" : "Не вошли · Настройки → Подключение";
             } else {
                 str = this.connectionStatus;
             }
