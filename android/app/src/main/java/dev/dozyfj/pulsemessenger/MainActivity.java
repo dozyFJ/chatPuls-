@@ -1308,11 +1308,13 @@ public final class MainActivity extends Activity {
         headingRow.addView(this.chatMenuButton, menuParams);
         this.headerAction = headerControl("↻");
         headingRow.addView(this.headerAction, new LinearLayout.LayoutParams(dp(38.0f), dp(40.0f)));
-        // «Вы · Лента» — переключатель-пилюля по центру шапки (только в «Профиле»).
+        // «Вы · Лента» — переключатель-пилюля слева в шапке, вместо названия раздела (только в «Профиле»).
         this.profileSwitch = new LinearLayout(this);
         this.profileSwitch.setPadding(dp(3.0f), dp(3.0f), dp(3.0f), dp(3.0f));
         this.profileSwitch.setVisibility(View.GONE);
-        headerLine.addView(this.profileSwitch, new FrameLayout.LayoutParams(-2, dp(40.0f), Gravity.CENTER));
+        FrameLayout.LayoutParams switchParams = new FrameLayout.LayoutParams(-2, dp(40.0f), Gravity.START | Gravity.CENTER_VERTICAL);
+        switchParams.setMarginStart(dp(16.0f)); // слева, на месте названия раздела
+        headerLine.addView(this.profileSwitch, switchParams);
         buildSearchPanel(headerLine);
         // Главный экран: содержимое раздела, под ним — нижний док разделов.
         LinearLayout mainRow = new LinearLayout(this);
